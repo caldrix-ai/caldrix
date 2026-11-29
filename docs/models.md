@@ -223,6 +223,7 @@ caldrix models drafts <repo> [--json]
 caldrix models related <repo> [--finetunes|--quantizations|--twins] [--json]
 caldrix models supported [--all] [--json]
 caldrix models update
+caldrix models config <dir> [--json]
 ```
 
 `caldrix models drafts` lists the draft candidates the index knows for a repo. `caldrix` speculates with the
@@ -235,6 +236,12 @@ checkpoints are not drafts in this release. When an earlier run on this machine 
 adapter's `lora_alpha` in `caldrix models info --json`'s `entry`, is printed as the shortest decimal that
 reads back to that 32-bit value (`0.1`, not `0.10000000149011612`). `caldrix models update` asks for the index again, even
 after a failed update.
+
+`caldrix models config <dir>` reads `<dir>/config.json` and nothing else, with no index and no request, and
+prints `config admitted` or `config refused: <why>`: whether this build reads that config, by the rules
+`caldrix run` applies to a config before it downloads any weight. It exits 0 on either answer and 1 when the
+file could not be read. With `--json` the answer is `{"admitted": true|false, "refusal": <why>|null}`. It does
+not judge the weights, the tokenizer, the lane or whether the model fits.
 
 ## Repo ids and revisions
 
