@@ -422,12 +422,11 @@ Every other architecture is refused by name. Within those, the import refuses:
   past the tier's memory for every real one), an all-F32 GGUF file, and NemotronH on the WebGPU tier in any
   format: `backend: "auto"` answers it with the wasm tier. The WebGPU tier has NemotronH's kernels, and they
   have run at the desk only, through a switch the test suite alone sets, on software adapters that run on the
-  CPU: off the browser on Mesa lavapipe (entry 107, the Lightning file alone), and in headless Chromium on
-  SwiftShader (entry 108),
-  where the same two files each gave the reference's 16 greedy tokens, and a follow-up turn a fresh load's
-  tokens. No GPU has run it, so the WebGPU tier refuses NemotronH until a run on a real adapter;
-  `NVIDIA-Nemotron-3-Nano-4B` does not load on an adapter that binds 128 MiB to one buffer (its decode scratch
-  is larger, and is never cut).
+  CPU: off the browser on Mesa lavapipe, an adapter that binds 128 MiB to one buffer (entry 107, the
+  Lightning file; entry 109, both files, their weights past that limit cut into pieces, each giving the
+  reference's 16 greedy tokens), and in headless Chromium on SwiftShader (entry 108), where the same two
+  files each gave the reference's 16 greedy tokens, and a follow-up turn a fresh load's tokens. No GPU has run it, so the WebGPU tier refuses
+  NemotronH until a run on a real adapter.
   The `metal` lane has NemotronH's kernels and plans every one of its layer kinds at the f32 plan (a quantized
   file's expert stacks expanded to f32 at load), its decode running NemotronH's matrix products through the general
   matrix-multiply path rather than the decode path other models take; that has been checked at the desk on an
