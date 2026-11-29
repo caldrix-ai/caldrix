@@ -151,7 +151,7 @@ A NemotronH GGUF file (`general.architecture` `nemotron_h` or `nemotron_h_moe`) 
 repo id and `file`, at the f32 plan: its matmuls in their stored kind where the tier reads it, its expert stacks
 decoded to f32 as they fill. The precheck judges it from the header range before any weight byte, refusing by name a
 kind the tier does not read and a file past its memory. The WebGPU tier refuses NemotronH by name, whatever the
-format (`NemotronH on the WebGPU tier: pending its kernels`), and `backend: "auto"` then loads it on the wasm tier;
+format (`NemotronH on the WebGPU tier: pending a run on a real adapter`), and `backend: "auto"` then loads it on the wasm tier;
 a safetensors or MLX NemotronH checkpoint is refused on the wasm tier by name with the f32 bytes it would expand to,
 naming the GGUF route. Checked once, in headless Chromium on a CPU, on two files: the Lightning model with experts
 converted to `Q8_0` at the desk, and Nano-4B's published `Q4_K_M` file, each giving its reference's 16 tokens at a
