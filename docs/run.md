@@ -11,6 +11,7 @@ caldrix run <model> [-p PROMPT] [-i IMAGE]... [--system TEXT|@FILE] [--max-token
     [--draft-model DIR|ALIAS|REPO] [--temperature T] [--top-k N] [--top-p P] [--min-p M] [--repetition-penalty R] [--seed N]
     [serving flags]
 caldrix run <pipeline> -p PROMPT -o OUT.png [--size WxH] [--seed N] [--backend auto|cpu|metal] [serving flags]
+caldrix run <speech> -p TEXT -o FILE.wav [--codec FILE] [--frames-out FILE] [--cpu-isa ISA] [--threads N]
 ```
 
 The model comes first; flags follow it.
@@ -21,7 +22,8 @@ The model comes first; flags follow it.
 
 1. **A directory** holding `config.json`, a supported tokenizer ([the models page](models.md#what-is-downloaded) lists them) and
    `*.safetensors`, or an image pipeline directory holding `model_index.json`
-   ([Generating an image](#generating-an-image)). An existing directory
+   ([Generating an image](#generating-an-image)), or a speech model directory holding `gepard_config.json`
+   ([Speaking text](#speaking-text)). An existing directory
    always wins. An argument starting with `./`, `/` or `~` that is neither a directory nor a
    file is refused as `no such directory`.
 2. **A GGUF file's path**, a file on this machine: an argument that starts with `./`, `../` or `/`, or
@@ -191,12 +193,57 @@ image was made outside `caldrix run` with no reference. On that Mac `caldrix run
 was compared with anything. The Metal lane has not been run on another Apple chip or on a Mac with less memory than that one.
 No image quality or speed is claimed.
 
+## Speaking text
+
+A speech model — a Gepard 1.0 directory (it holds `gepard_config.json` beside its `config.json`), or a Hugging Face
+repo id whose file list holds `gepard_config.json` — reads one text aloud into a WAV file: mono, 16-bit, at the
+codec's 22,050 Hz. The model writes codec frames, greedily, and NVIDIA's NanoCodec decoder turns them into sound.
+It runs on the `cpu` lane only, at `f32`.
+
+```text
+caldrix run <speech> -p TEXT -o FILE.wav [--codec FILE] [--frames-out FILE] [--cpu-isa ISA] [--threads N]
+```
+
+```sh
+caldrix run ./gepard-1.0 -p "The capital of France is Paris." -o paris.wav
+caldrix run nineninesix/gepard-1.0 -p "The capital of France is Paris." -o paris.wav
+```
+
+- `-p` is required, and so is `-o`, unless `--frames-out` is given for a directory (below). `-o` names the WAV file to write; its directory must exist, and the file is written
+  whole or not at all. Its temporary file is created before anything loads, and Ctrl-C (or a `SIGTERM`) before the
+  WAV is in place removes it.
+- The codec decoder is a GGUF file. For a directory it is `nemo_nano_codec_22khz_1.89kbps_21.5fps.decoder.f16.gguf`
+  beside the model, or the file `--codec FILE` names; a directory with neither is refused before the model loads,
+  naming the file and the flag. For a repo id the codec its configuration names is downloaded from NVIDIA's repo at
+  the commit, size and checksum `caldrix` pins for it, into the Hugging Face cache; a codec `caldrix` has no pin for
+  is refused before any weight file is fetched. `--codec FILE` with a repo id uses that file instead.
+- The codec is checked against the model's configuration (its sample rate, codebook count and levels) before the
+  model loads, and a pair that disagrees is refused naming both values.
+- `--frames-out FILE` also writes the codec frames as JSON; for a directory it may be given alone, with no `-o`.
+  With both, each file is written whole, the WAV first.
+- A repo id needs the Hub to tell it apart from a text model, so it is refused when run offline. The repo-id
+  path is tested against a local stand-in for the Hub only.
+- The chat flags, the text sampling flags and every lane but `cpu` are refused by name before anything loads.
+  The frames are greedy: there is no sampling for speech yet, and greedy speech may sound flat.
+
+stderr ends with `caldrix: wrote <path> (<N> samples at <rate> Hz, <S> s)`; the length in seconds is the sample
+count over the rate, not a measurement. stdout stays empty.
+
+What has run, at the desk on the CPU lane (x86-64-v3): `caldrix run` on a Gepard 1.0 directory wrote a WAV for one
+sentence, "The capital of France is Paris.", and nothing else has been run through `caldrix run` this way. For that
+sentence the codec frames equal the authors' reference runner's. Its samples are at most one 16-bit level from
+NVIDIA's decoder run on the same frames over the same F16 weights (the published decoder file's, widened). NVIDIA's
+decoder over its original f32 weights differs from that by up to 6 levels on this sentence, because the published
+file rounded those weights to F16. No sound quality or speed is claimed.
+
 ## Flags
 
 | Flag | Meaning | Default |
 | --- | --- | --- |
 | `-p PROMPT`, `--prompt PROMPT` | answer this prompt and exit | chat |
-| `-o OUT.png`, `--output OUT.png` | an image pipeline only: write the PNG here ([Generating an image](#generating-an-image)) | none; required for a pipeline |
+| `-o OUT.png`, `--output OUT.png` | an image pipeline or a speech model only: write the PNG ([Generating an image](#generating-an-image)) or the WAV ([Speaking text](#speaking-text)) here | none; required for a pipeline, and for a speech model without `--frames-out` |
+| `--codec FILE` | a speech model only: the codec decoder GGUF to decode with | the file beside the model; for a repo id, the pinned codec |
+| `--frames-out FILE` | a speech model only: also write the codec frames as JSON | none |
 | `--size WxH` | an image pipeline only: the image's width and height, each a multiple of 16 | `1024x1024` |
 | `-i IMAGE`, `--image IMAGE` | attach a PNG or JPEG file to the first message; repeatable, up to 8 ([Images](#images)) | none |
 | `--max-tokens N` | stop after `N` new tokens (a positive integer) | until the end-of-sequence token or a full context; from v0.1.2, 256 tokens for a model without a chat template |
