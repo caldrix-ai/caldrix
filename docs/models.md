@@ -13,7 +13,7 @@ stand-in, which makes no hardware claim. Quantized Ollama tags (Q4_K_M and
 Q8_0) run on the `metal` lane and, at the desk, on the `cpu` lane (`x86-64-v3`); on the `hip` lane five
 tags were token-exact in f32 on one MI300X ([Ollama tags](#ollama-tags)). Mistral is accepted
 by the import but has not been verified on hardware. NemotronH (`NemotronHForCausalLM`) runs on the `cpu` lane,
-from a dense checkpoint at the f32 plan, an MLX one or a GGUF file in the kinds its records hold, and in the browser, on both tiers, from a GGUF file only ([What the import refuses](#what-the-import-refuses)). FLUX.2 klein 4B, an image pipeline, makes images
+from a dense checkpoint at the f32 plan, an MLX one or a GGUF file in the kinds its records hold, on the `metal` lane from a dense checkpoint or a `Q8_0` GGUF file at the f32 plan, and in the browser, on both tiers, from a GGUF file only ([What the import refuses](#what-the-import-refuses)). FLUX.2 klein 4B, an image pipeline, makes images
 from a prompt on the `cpu` and `metal` lanes ([Image pipelines](#image-pipelines)).
 
 ## Aliases
@@ -364,7 +364,7 @@ Every other architecture is refused by name. Within those, the import refuses:
   and on the WebGPU tier on a software adapter, a CPU, and that is all a browser has run — no published
   conversion has been loaded in a browser and no device has run one. Every other lane, quantizing them, an
   adapter over them and speculative decoding refuse them by name;
-- NemotronH (`NemotronHForCausalLM`) anywhere but the `cpu` lane and the browser's two tiers: it runs on the `cpu` lane from a dense checkpoint
+- NemotronH (`NemotronHForCausalLM`) anywhere but the `cpu` lane, the `metal` lane in the forms below and the browser's two tiers: it runs on the `cpu` lane from a dense checkpoint
   at the f32 plan, a desk reading and not a hardware run (`caldrix run --backend cpu` gave the reference's 16
   greedy tokens on one prompt for `Nemotron-3.5-Lightning-0.9B-A0.8B-small`, which has experts, and for
   `NVIDIA-Nemotron-3-Nano-4B-BF16`). An MLX checkpoint of it runs there too, kept compressed where a `cpu`
@@ -399,16 +399,16 @@ Every other architecture is refused by name. Within those, the import refuses:
   kind). Admission is by kind and place, not by model: Lightning-30B's published `Q4_0` file (`Q8_0` matmuls and
   embedding, `Q4_0` stacks) is admitted by its kinds and has no run of its own (from the Hub its `Q4_0` label is
   refused, below), and Elastic-12B's `Q2_K` file is refused by kind. An expert stack in any other kind is refused
-  by kind, as is every other quantized kind at a matmul or the embedding, by name, before any download, and an all-F32 file is accepted with no real-model record, on Inferno's tests over tiny generated files
+  by kind, as is every other quantized kind at a matmul or the embedding, by name, before any download, and an all-F32 file is accepted on the `cpu` lane with no real-model record, on Inferno's tests over tiny generated files
   alone. The Hub's and Ollama's quant-label gates are unchanged (F32, F16, BF16, `Q8_0`, `Q4_K_M` and `Q6_K`), so
   the Nano-4B's `Q4_1` file runs as a local file only: from the Hub it is refused by its label, before any
   download. A GGUF NemotronH file
-  off the `cpu` lane, with an F16 or BF16 matmul, embedding or expert stack (NemotronH plans at f32 and no record
+  off the `cpu` and `metal` lanes, with an F16 or BF16 matmul, embedding or expert stack (NemotronH plans at f32 and no record
   holds one),
   with a per-tensor scale (the NVFP4 GGUFs), latent expert tensors, grouped routing without
   its used count, a multi-token-prediction block or a tied head is refused by name at its header, before any
-  download. `--dtype bf16` is refused by name at load
-  (at the header for a GGUF file), and `--weight-budget` (a streamed load, which NemotronH does not take in any
+  download. `--dtype bf16` is refused by name before any download where caldrix's precheck judges the model
+  (a local directory, a GGUF file's header, or a Hub repository the index describes) and at load otherwise, and `--weight-budget` (a streamed load, which NemotronH does not take in any
   format) by name before any load or download. Every other lane and quantizing it refuse it by name, whatever
   its format, and a Hub download for another lane stops before any weight file.
   In the browser (caldrix.js) it runs from a GGUF file on both tiers, at the f32 plan: its matmuls in their
@@ -426,10 +426,15 @@ Every other architecture is refused by name. Within those, the import refuses:
   binding limit is cut into pieces) and a follow-up turn a fresh load's tokens. One GPU has run the WebGPU tier,
   an Apple M1 Max in headless Chromium, where both files again gave the reference's 16 greedy tokens; no other
   file, device or browser has run it.
-  The `metal` lane has NemotronH's kernels and plans every one of its layer kinds at the f32 plan (a quantized
-  file's expert stacks expanded to f32 at load), its decode running NemotronH's matrix products through the general
-  matrix-multiply path rather than the decode path other models take; that has been checked at the desk on an
-  off-hardware stand-in only. No Mac has run it, so the `metal` lane refuses NemotronH by name until one has.
+  The `metal` lane runs NemotronH resident, one sequence at a time, at the f32 plan, from a dense checkpoint or a
+  GGUF file whose every quantized tensor is `Q8_0` (its expert stacks expanded to f32 at load, which caldrix's fit
+  counts), its decode running NemotronH's matrix products through the general matrix-multiply path rather than the
+  decode path other models take. One Apple M1 Max ran it: the engine gave the `cpu` records' 16 greedy tokens for
+  `Nemotron-3.5-Lightning-0.9B-A0.8B-small`, `NVIDIA-Nemotron-3-Nano-4B-BF16` and the desk's Lightning-0.9B
+  converted to `Q8_0`, and the five tiny generated models their recorded tokens. No Mac has run the command-line
+  entry as it stands, and no speed is claimed. An MLX checkpoint, a GGUF file with a quantized tensor in any other
+  kind or an F16 or BF16 tensor at a matmul, the embedding or an expert stack, an all-F32 GGUF file, `--dtype bf16`,
+  `--weight-budget` and the batched engine are refused there by name.
 
 A checkpoint whose `config.json` ties the output head to the embedding but which ships a different
 `lm_head.weight` runs with the shipped head, as transformers does; the command line says so at load (the
