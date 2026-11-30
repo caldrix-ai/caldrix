@@ -13,7 +13,7 @@ stand-in, which makes no hardware claim. Quantized Ollama tags (Q4_K_M and
 Q8_0) run on the `metal` lane and, at the desk, on the `cpu` lane (`x86-64-v3`); on the `hip` lane five
 tags were token-exact in f32 on one MI300X ([Ollama tags](#ollama-tags)). Mistral is accepted
 by the import but has not been verified on hardware. NemotronH (`NemotronHForCausalLM`) runs on the `cpu` lane,
-from a dense checkpoint at the f32 plan, an MLX one or a GGUF file in the kinds its records hold, and in the browser on the wasm tier from a GGUF file only ([What the import refuses](#what-the-import-refuses)). FLUX.2 klein 4B, an image pipeline, makes images
+from a dense checkpoint at the f32 plan, an MLX one or a GGUF file in the kinds its records hold, and in the browser, on both tiers, from a GGUF file only ([What the import refuses](#what-the-import-refuses)). FLUX.2 klein 4B, an image pipeline, makes images
 from a prompt on the `cpu` and `metal` lanes ([Image pipelines](#image-pipelines)).
 
 ## Aliases
@@ -364,7 +364,7 @@ Every other architecture is refused by name. Within those, the import refuses:
   and on the WebGPU tier on a software adapter, a CPU, and that is all a browser has run — no published
   conversion has been loaded in a browser and no device has run one. Every other lane, quantizing them, an
   adapter over them and speculative decoding refuse them by name;
-- NemotronH (`NemotronHForCausalLM`) anywhere but the `cpu` lane and the browser's wasm tier: it runs on the `cpu` lane from a dense checkpoint
+- NemotronH (`NemotronHForCausalLM`) anywhere but the `cpu` lane and the browser's two tiers: it runs on the `cpu` lane from a dense checkpoint
   at the f32 plan, a desk reading and not a hardware run (`caldrix run --backend cpu` gave the reference's 16
   greedy tokens on one prompt for `Nemotron-3.5-Lightning-0.9B-A0.8B-small`, which has experts, and for
   `NVIDIA-Nemotron-3-Nano-4B-BF16`). An MLX checkpoint of it runs there too, kept compressed where a `cpu`
@@ -411,23 +411,21 @@ Every other architecture is refused by name. Within those, the import refuses:
   (at the header for a GGUF file), and `--weight-budget` (a streamed load, which NemotronH does not take in any
   format) by name before any load or download. Every other lane and quantizing it refuse it by name, whatever
   its format, and a Hub download for another lane stops before any weight file.
-  In the browser (caldrix.js) it runs on the wasm tier from a GGUF file alone, at the f32 plan: its matmuls in
-  their stored kind where that tier reads it, its expert stacks decoded to f32 as they fill (in any of `Q8_0`,
-  `Q5_0`, `Q4_K`, `Q6_K`, `Q5_1`, `Q5_K`, `IQ4_NL`, `Q3_K`, `Q4_0`, `Q4_1` and `MXFP4`), a matmul or embedding in
-  another kind refused by name at the header, before any weight byte, as is a file past the tier's memory. Two
-  files have run there, once, in headless Chromium on a CPU: `Nemotron-3.5-Lightning-0.9B-A0.8B-small` converted
-  to `Q8_0` at the desk and `NVIDIA-Nemotron-3-Nano-4B`'s published `Q4_K_M` file, each giving the reference's 16
-  greedy tokens (the browser-gate record, entry 106); no other file and no device
-  has run it. The browser refuses by name a safetensors or MLX checkpoint (it would be expanded whole to f32,
-  past the tier's memory for every real one), an all-F32 GGUF file, and NemotronH on the WebGPU tier in any
-  format: `backend: "auto"` answers it with the wasm tier. The WebGPU tier has NemotronH's kernels, and they
-  have run at the desk only, through a switch the test suite alone sets, on software adapters that run on the
-  CPU: off the browser on Mesa lavapipe, an adapter that binds 128 MiB to one buffer (entry 107, the
-  Lightning file; entry 109, both files, their weights past that limit cut into pieces, each giving the
-  reference's 16 greedy tokens), and in headless Chromium on SwiftShader (entry 108), where the same two
-  files each gave the reference's 16 greedy tokens, and a follow-up turn a fresh load's tokens. One GPU has
-  run it since, an Apple M1 Max in headless Chromium (entry 110), where both files again gave the reference's
-  16 greedy tokens. The WebGPU tier still refuses NemotronH until a later change opens it on that record.
+  In the browser (caldrix.js) it runs from a GGUF file on both tiers, at the f32 plan: its matmuls in their
+  stored kind where the tier reads it, its expert stacks decoded to f32 as they fill. The wasm tier reads
+  expert stacks in any of `Q8_0`, `Q5_0`, `Q4_K`, `Q6_K`, `Q5_1`, `Q5_K`, `IQ4_NL`, `Q3_K`, `Q4_0`, `Q4_1` and
+  `MXFP4`. The WebGPU tier admits a file whose every tensor but the F32 ones is `Q8_0`, `Q4_K`, `Q5_0`, `Q5_K`
+  or `Q6_K`, an expert stack `Q8_0` only. A matmul or embedding in any other kind is refused by name at the
+  header, before any weight byte, as is a file past the tier's memory; on WebGPU that covers F16 and BF16
+  tensors and an all-F32 file too, and `backend: "auto"` then answers with the wasm tier where that tier reads
+  the file. The wasm tier also refuses an all-F32 file. Both tiers refuse a safetensors or MLX checkpoint by
+  name (it would be expanded whole to f32, past the memory of every real one). Two files have run on both
+  tiers: `Nemotron-3.5-Lightning-0.9B-A0.8B-small` converted to `Q8_0` at the desk and
+  `NVIDIA-Nemotron-3-Nano-4B`'s published `Q4_K_M` file, each giving the reference's 16 greedy tokens in
+  headless Chromium on a CPU (wasm tier, and WebGPU on software adapters, where a weight past the adapter's
+  binding limit is cut into pieces) and a follow-up turn a fresh load's tokens. One GPU has run the WebGPU tier,
+  an Apple M1 Max in headless Chromium, where both files again gave the reference's 16 greedy tokens; no other
+  file, device or browser has run it.
   The `metal` lane has NemotronH's kernels and plans every one of its layer kinds at the f32 plan (a quantized
   file's expert stacks expanded to f32 at load), its decode running NemotronH's matrix products through the general
   matrix-multiply path rather than the decode path other models take; that has been checked at the desk on an

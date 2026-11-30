@@ -150,14 +150,17 @@ other file and no speed has been measured.
 A NemotronH GGUF file (`general.architecture` `nemotron_h` or `nemotron_h_moe`) loads on the wasm tier by its
 repo id and `file`, at the f32 plan: its matmuls in their stored kind where the tier reads it, its expert stacks
 decoded to f32 as they fill. The precheck judges it from the header range before any weight byte, refusing by name a
-kind the tier does not read and a file past its memory. The WebGPU tier refuses NemotronH by name, whatever the
-format (`NemotronH on the WebGPU tier: pending a run on a real adapter`), and `backend: "auto"` then loads it on the wasm tier;
-a safetensors or MLX NemotronH checkpoint is refused on the wasm tier by name with the f32 bytes it would expand to,
-naming the GGUF route. Checked once, in headless Chromium on a CPU, on two files: the Lightning model with experts
+kind the tier does not read and a file past its memory. NemotronH GGUF files load on the WebGPU tier when every
+tensor is `F32` or in a kind a real adapter has run (`Q8_0`, `Q4_K`, `Q5_0`, `Q5_K`, `Q6_K`; expert stacks `Q8_0`);
+any other is refused by name, and `backend: "auto"` then loads it on the wasm tier where that tier reads it. An
+all-F32 file is refused by both tiers. A safetensors or MLX NemotronH checkpoint is refused on each tier by name with the f32 bytes it would expand to, naming
+the GGUF route. Checked once, in headless Chromium on a CPU, on two files: the Lightning model with experts
 converted to `Q8_0` at the desk, and Nano-4B's published `Q4_K_M` file, each giving its reference's 16 tokens at a
 64-row context and at the default context, and a later request over the prompt extended by two ids equal to a fresh
 load's (the browser-gate record, entry 106; the reuse of the prompt's rows, read from `usage.cachedTokens`, was observed
-on the Lightning file and a tiny one, not on Nano-4B's). No device, no other file and no speed has been measured.
+on the Lightning file and a tiny one, not on Nano-4B's). On the WebGPU tier the same two files gave their reference's
+16 tokens at both contexts, a later request equal to a fresh load's, on one real adapter: an Apple M1 Max's GPU in
+headless Chromium. No other device, no other file and no speed has been measured.
 
 `smolvlm-256m` (SmolVLM-256M-Instruct, a vision-language model) runs in the browser on both tiers:
 `chat` takes images as well as text, and `backend: "auto"` no longer falls back to the wasm tier for it.
