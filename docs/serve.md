@@ -166,6 +166,64 @@ Hub only; no real download of the alias has run.
   pipeline whose encoder is shallower than klein's: three integers, strictly ascending, each at least 1
   and below the encoder's layer count, else refused by name. Unset, klein's layers are used.
 
+## Speech
+
+`caldrix serve` on a speech model directory (one holding `gepard_config.json`: Gepard 1.0) serves
+`POST /v1/audio/speech` instead of the text endpoints, on the CPU lane at f32 only. The codec is found as
+`caldrix run` finds it: beside the model, named by `--codec FILE`, or, for a repo id, fetched at its pin. The
+startup lines name the model, the default decoding (`seed per request` when `--seed` is not given) and the
+voice rule, then `serving <name> on http://<addr> (POST /v1/audio/speech)`.
+
+One request is one whole WAV (mono, 16-bit, the codec's 22,050 Hz), the same bytes `caldrix run -p TEXT -o
+FILE.wav` writes for the same text, knobs and seed. One request is generated at a time; `--queue-depth` more
+wait and the next is a 429. The body is at most 4 MiB and its keys are closed: a key not in this table is a 400
+`unknown field`, and every refusal names its field. A field given as `null` is read as absent, except `voice` and
+`instructions`.
+
+| Field | Accepted | Refused |
+|---|---|---|
+| `model` | the served name (`GET /v1/models`) | any other |
+| `input` | a non-empty string of at most 4096 characters, which the tokenizer can encode | empty, longer, text it cannot encode, or text whose tokens exceed what the server's context holds (a fixed 400 naming `input`, with the token count and the limit; `--max-context` sets the context) |
+| `voice` | any string or `{"id": ...}`, ignored | any other type |
+| `response_format` | `wav` (the default when absent) or `pcm` (the WAV's samples: raw 16-bit little-endian mono at 22,050 Hz, the codec's rate, not 24 kHz) | every other string (`mp3`, `opus`, `aac`, `flac`, ...) |
+| `speed` | absent, `1` or `1.0` | any other number |
+| `stream_format` | absent or `audio` | `sse` and anything else |
+| `instructions` | | present at all |
+| `seed` | a non-negative integer | anything else |
+| `temperature`, `top_k`, `repetition_penalty` | as `caldrix run`'s flags, defaulting to the server's | out of range, or a penalty other than 1 with `temperature` 0 |
+
+- **`model` must equal the served name**, the one `GET /v1/models` lists. A client that sends `tts-1` can be met by
+  starting the server with `--served-name tts-1`.
+- **The context.** A speech server not given `--max-context` holds 4096 rows; a value too small for even a one-token
+  text and the frame cap is refused at startup, naming `--max-context`.
+- **`voice` is the one field that is accepted and ignored.** The model has no named voices yet, so any value is
+  accepted, the startup line says so (`voice: any value is accepted and ignored (this model has no named voices
+  yet)`), and every response carries `x-inferno-voice: ignored`.
+- **The seed.** A body's `seed` wins, then the server's `--seed`, else each request draws its own. The response
+  header `x-inferno-seed` says which was used (`0` when the request is greedy, `temperature` 0), so a request
+  is repeatable from its answer.
+- **The response** is `200` with `Content-Type: audio/wav` (`audio/pcm` for `pcm`) and the headers
+  `x-inferno-seed`, `x-inferno-finish` (`stop`, or the frame cap reached, which is still a 200) and
+  `x-inferno-voice`. An engine or decode refusal is a 500 with the message `caldrix run` prints; the server
+  answers the next request.
+- `/v1/models`, `/healthz` and `/health` answer as on an image pipeline; the text and image endpoints answer 400
+  naming `POST /v1/audio/speech`.
+- The log holds each request's length in characters and tokens, its seed, frames, finish and times, never the
+  input text.
+- Refused at startup as `caldrix run` refuses them: a lane but the CPU, a dtype but f32, `--top-p`, `--min-p`.
+
+```sh
+curl -s -X POST http://127.0.0.1:8425/v1/audio/speech \
+  -H 'content-type: application/json' \
+  -d '{"model":"gepard-1.0","input":"The capital of France is Paris.","voice":"alloy","seed":0}' \
+  -o out.wav
+```
+
+At the desk, one such request on the real checkpoint (directory form, with `--codec`) returned a WAV
+byte for byte equal to the one `caldrix run ... --seed 0` wrote. That is the one request run; the repo-id form,
+a second request, requests at once and the 429 have not run against the real model, and no one has listened to
+the audio.
+
 ## Binding and proxies
 
 The server listens on `127.0.0.1`, so only this machine can reach it. `--host 0.0.0.0` (or any address
