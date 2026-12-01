@@ -36,14 +36,17 @@ runs the model.
 
 ## The API
 
-The package exports `Caldrix`, `Engine`, `probe` and `CaldrixError`, and the types the signatures
-below name. As the package's declarations have them:
+The package exports `Caldrix`, `Engine`, `probe` and `CaldrixError`, the speech API (`SpeechEngine`,
+`toWav` and `createSpeechPlayer`; see [Speech](#speech)), and the types the signatures below name. As the
+package's declarations have them:
 
 ```ts
 class Caldrix {
   static load(model: string, opts?: LoadOptions): Promise<Engine>;
   static check(model: string, opts?: CheckOptions): Promise<CheckResult>;
   static fit(facts: QuantFacts, opts?: FitOptions): Promise<FitResult>;
+  static loadSpeech(model: string, opts?: SpeechLoadOptions): Promise<SpeechEngine>;
+  static checkSpeech(model: string, opts?: SpeechCheckOptions): Promise<SpeechCheckResult>;
 }
 class Engine {
   chat(messages: ChatMessage[], opts?: GenerateOptions): AsyncIterable<Delta>;
@@ -203,6 +206,86 @@ message, `j` the part), and leaves the engine usable:
 | bytes over the limit (8 MiB) | `messages[i].content[j].image_url.url: the image is {n} bytes, over the limit of {limit} bytes` |
 | bytes that are not a PNG or JPEG | `messages[i].content[j].image_url.url: unsupported media type: the bytes are not a PNG or JPEG` |
 | a `Blob` or any other object as `url` | `messages[i].content[j].image_url.url: must be a string or a Uint8Array` |
+
+## Speech
+
+A speech model (a Gepard checkpoint: its listing has `gepard_config.json`) loads by its Hugging Face repo id
+with `Caldrix.loadSpeech`, on the wasm tier alone, in a worker of its own; `SpeechEngine.speak` streams the
+audio a text makes, piece by piece, as the frames are made. `toWav` writes the pieces as a WAV file and
+`createSpeechPlayer` plays them back to back on a Web Audio context.
+
+`Caldrix.loadSpeech` and `Caldrix.checkSpeech` are listed under [The API](#the-api); the rest:
+
+```ts
+class SpeechEngine {
+  speak(text: string, opts?: SpeakOptions): AsyncIterable<AudioChunk>;
+  doctor(): Promise<SpeechDoctorReport>;
+  dispose(): Promise<void>;
+}
+function toWav(chunks: Iterable<AudioChunk> | AudioChunk[]): Uint8Array;
+function createSpeechPlayer(ctx: AudioContext): SpeechPlayer;
+
+interface SpeechLoadOptions {
+  backend?: "auto" | "wasm";
+  offline?: boolean;
+  hubBaseUrl?: string;
+  maxContext?: number;
+  signal?: AbortSignal;
+  assets?: LoadOptions["assets"];
+  onProgress?: LoadOptions["onProgress"];
+}
+
+interface SpeakOptions {
+  seed?: number;
+  temperature?: number;
+  topK?: number;
+  repetitionPenalty?: number;
+  maxFrames?: number;
+  signal?: AbortSignal;
+  onFrames?: (framesSoFar: number) => void;
+}
+
+interface AudioChunk {
+  samples: Float32Array;
+  sampleRate: 22050;
+  index: number;
+  seed: number;
+  framesSoFar: number;
+  done: boolean;
+  finishReason?: "stop" | "max_frames";
+}
+```
+
+- **`loadSpeech`** takes `backend` `"auto"` (the default) or `"wasm"`; any other value is refused (`request`)
+  naming `backend`. A text model given to `loadSpeech` is refused (`architecture`) naming `Caldrix.load`, and a
+  speech model given to `Caldrix.load` is refused naming `Caldrix.loadSpeech`. It fetches the model's listing,
+  `config.json`, `gepard_config.json`, the weights and the tokenizer at the listing's commit, and the codec file
+  the speech module pins, from that file's own repo, at its pinned commit, held to its pinned size and sha256
+  before it is read: other bytes are refused (`digest`) and not kept. `maxContext` is the context the model is
+  lowered at; without it the default is clamped to fit one wasm32 memory, and `doctor().contextClamp` says so.
+  `assets.hostWasm` names the speech module's `.wasm` (`host/caldrix_speech_bg.wasm` by default).
+- **`checkSpeech`** answers before any weight byte: the download a load makes (the weights and the codec file,
+  `bytes`), the memory it needs (`memory`), the context and the clamp, or the refusal by kind.
+- **`speak`** yields `AudioChunk`s in `index` order from 0, each mono samples at the codec's `sampleRate`; the
+  last is `done` with `finishReason` `stop` (the model's stop) or `max_frames`. The pieces concatenated are one
+  whole decode of the frames. The knobs are the caldrix CLI's, with its defaults and ranges; `seed` is reported
+  on every piece (a greedy speech, `temperature: 0`, reports 0). One speech at a time per engine: a second while
+  one runs is refused (`request`). Leaving the loop early or aborting `signal` stops it, and the next `speak`
+  starts at piece 0. `onFrames` is called with the frames made so far after each frame; a throw from it stops the
+  speech, which then rejects with that error. The text goes to the engine's worker and nowhere else: it is never
+  logged and never in an error.
+- **`doctor()`** reports the model and commit, the context, the codec file and its pin, the download and the
+  memory, where each file and the package's own files came from, and `why` the tier.
+- **`toWav`** writes the pieces as a 16-bit PCM mono WAV file at their sample rate, converting each sample as the
+  caldrix CLI's writer does, byte for byte; no samples, a sample that is not finite, or pieces of two sample rates
+  are refused (`request`).
+- **`createSpeechPlayer`** schedules each piece on the page's `AudioContext` where the previous one ends, or now
+  if that has passed; `stop()` stops what plays and ignores later pieces, and `onState` reports the seconds queued
+  and whether one is playing. The page resumes the context after a user gesture; the player never closes it.
+
+No browser run of a published speech model is recorded. The package's browser tests run a tiny random-weight
+test model and a tiny test codec in headless Chromium: their frames equal the reference's, and the pieces equal
+one whole decode.
 
 ## Options
 
@@ -413,14 +496,15 @@ and `"auto"` then serves the load on wasm.
 
 ## Network
 
-No telemetry. The network is the Hub, for the model files you asked for, and jsdelivr, for the
-package's own assets when the bundle's copy fails.
+No telemetry. The network is the Hub, for the model files you asked for (for a speech model, also its pinned
+codec file), and jsdelivr, for the package's own assets when the bundle's copy fails.
 
 - **When the fallback fires:** the worker falls back if it fails before it is ready (its script, a chunk
   or the host glue did not load, or the page refused to construct it); the `.wasm` falls back, inside
   the worker, if its fetch fails. Each asset is tried locally first and falls back independently.
 - **What it fetches:** `https://cdn.jsdelivr.net/npm/@caldrix-ai/caldrix@<installed version>/dist/worker.js`
-  and `.../host/caldrix_web_bg.wasm`, at the version you installed, so the `.wasm` matches the glue.
+  and `.../host/caldrix_web_bg.wasm` (for a speech model, `.../host/caldrix_speech_bg.wasm`), at the version you
+  installed, so the `.wasm` matches the glue.
 - **It is never silent:** it is warned once per load on the console, and `doctor().assets` reports the
   source and URL of each asset.
 - **Opt out:** `assets: { fallback: false }`. An explicit `assets.worker` or `assets.hostWasm` is used as
