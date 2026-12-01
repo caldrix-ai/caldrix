@@ -13,7 +13,9 @@ stand-in, which makes no hardware claim. Quantized Ollama tags (Q4_K_M and
 Q8_0) run on the `metal` lane and, at the desk, on the `cpu` lane (`x86-64-v3`); on the `hip` lane five
 tags were token-exact in f32 on one MI300X ([Ollama tags](#ollama-tags)). Mistral is accepted
 by the import but has not been verified on hardware. NemotronH (`NemotronHForCausalLM`) runs on the `cpu` lane,
-from a dense checkpoint at the f32 plan, an MLX one or a GGUF file in the kinds its records hold, on the `metal` lane from a dense checkpoint or a `Q8_0` GGUF file at the f32 plan, and in the browser, on both tiers, from a GGUF file only ([What the import refuses](#what-the-import-refuses)). FLUX.2 klein 4B, an image pipeline, makes images
+from a dense checkpoint at the f32 plan, an MLX one or a GGUF file in the kinds its records hold, on the `metal` lane from a dense checkpoint or a `Q8_0` GGUF file at the f32 plan, and in the browser, on both tiers, from a GGUF file only ([What the import refuses](#what-the-import-refuses)). Raon-1-nano
+(`Raon1NanoForCausalLM`) runs on the `cpu` lane alone, from a dense checkpoint at the f32 plan
+([What the import refuses](#what-the-import-refuses)). FLUX.2 klein 4B, an image pipeline, makes images
 from a prompt on the `cpu` and `metal` lanes ([Image pipelines](#image-pipelines)).
 
 ## Aliases
@@ -332,8 +334,9 @@ A gated repo needs its terms accepted on the Hub with your account, then `HF_TOK
 
 `config.json` must declare exactly one architecture, one of `LlamaForCausalLM`, `MistralForCausalLM`,
 `Qwen2ForCausalLM`, `Qwen3ForCausalLM`, `Qwen3MoeForCausalLM`, `Qwen3_5ForCausalLM`,
-`Qwen3_5ForConditionalGeneration` (text only), `Idefics3ForConditionalGeneration` (the CPU lane only) and
-`NemotronHForCausalLM` (below) (`MistralForCausalLM` is accepted, not verified on hardware).
+`Qwen3_5ForConditionalGeneration` (text only), `Idefics3ForConditionalGeneration` (the CPU lane only),
+`NemotronHForCausalLM` (below) and `Raon1NanoForCausalLM` (below) (`MistralForCausalLM` is accepted, not
+verified on hardware).
 Every other architecture is refused by name. Within those, the import refuses:
 
 - a `torch_dtype` other than bf16, f32 or f16, and any tensor stored as a type other than f32, f16 or bf16,
@@ -435,6 +438,13 @@ Every other architecture is refused by name. Within those, the import refuses:
   entry as it stands, and no speed is claimed. An MLX checkpoint, a GGUF file with a quantized tensor in any other
   kind or an F16 or BF16 tensor at a matmul, the embedding or an expert stack, an all-F32 GGUF file, `--dtype bf16`,
   `--weight-budget` and the batched engine are refused there by name.
+- Raon-1-nano (`Raon1NanoForCausalLM`) anywhere but the `cpu` lane: it runs there resident, from a dense
+  checkpoint at the f32 plan, its per-layer embedding table held at its stored size (which `caldrix`'s fit
+  counts, though a repository looked up on the Hub before download gets no `needed` figure), a desk reading and
+  not a hardware run: on `KRAFTON/Raon-1-nano` the engine gave the 16 greedy tokens of KRAFTON's reference class at f32 on one prompt, and `caldrix run --backend cpu` and one `caldrix serve`
+  request gave its first 11 and stopped at its 12th, the model's stop token `<|im_end|>`. No error bound is
+  claimed for it: two premises of the bounds derived for its operations do not hold on its weights. Every other
+  lane (the browser's two tiers included), `--dtype bf16` and `--weight-budget` are refused by name.
 
 A checkpoint whose `config.json` ties the output head to the embedding but which ships a different
 `lm_head.weight` runs with the shipped head, as transformers does; the command line says so at load (the
