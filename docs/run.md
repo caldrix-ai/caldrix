@@ -11,7 +11,8 @@ caldrix run <model> [-p PROMPT] [-i IMAGE]... [--system TEXT|@FILE] [--max-token
     [--draft-model DIR|ALIAS|REPO] [--temperature T] [--top-k N] [--top-p P] [--min-p M] [--repetition-penalty R] [--seed N]
     [serving flags]
 caldrix run <pipeline> -p PROMPT -o OUT.png [--size WxH] [--seed N] [--backend auto|cpu|metal] [serving flags]
-caldrix run <speech> -p TEXT -o FILE.wav [--codec FILE] [--frames-out FILE] [--cpu-isa ISA] [--threads N]
+caldrix run <speech> -p TEXT -o FILE.wav [--codec FILE] [--frames-out FILE] [--temperature T] [--top-k N]
+    [--repetition-penalty R] [--seed N] [--cpu-isa ISA] [--threads N]
 ```
 
 The model comes first; flags follow it.
@@ -197,11 +198,13 @@ No image quality or speed is claimed.
 
 A speech model — a Gepard 1.0 directory (it holds `gepard_config.json` beside its `config.json`), or a Hugging Face
 repo id whose file list holds `gepard_config.json` — reads one text aloud into a WAV file: mono, 16-bit, at the
-codec's 22,050 Hz. The model writes codec frames, greedily, and NVIDIA's NanoCodec decoder turns them into sound.
+codec's 22,050 Hz. The model writes codec frames, drawn at random from its predictions unless `--temperature 0`
+asks for the most likely ones, and NVIDIA's NanoCodec decoder turns them into sound.
 It runs on the `cpu` lane only, at `f32`.
 
 ```text
-caldrix run <speech> -p TEXT -o FILE.wav [--codec FILE] [--frames-out FILE] [--cpu-isa ISA] [--threads N]
+caldrix run <speech> -p TEXT -o FILE.wav [--codec FILE] [--frames-out FILE] [--temperature T] [--top-k N]
+    [--repetition-penalty R] [--seed N] [--cpu-isa ISA] [--threads N]
 ```
 
 ```sh
@@ -223,15 +226,32 @@ caldrix run nineninesix/gepard-1.0 -p "The capital of France is Paris." -o paris
   With both, each file is written whole, the WAV first.
 - A repo id needs the Hub to tell it apart from a text model, so it is refused when run offline. The repo-id
   path is tested against a local stand-in for the Hub only.
-- The chat flags, the text sampling flags and every lane but `cpu` are refused by name before anything loads.
-  The frames are greedy: there is no sampling for speech yet, and greedy speech may sound flat.
+- Each frame holds one code from each of the model's 32 heads, and each head's code is drawn on its own, with
+  the knobs below applied to that head's scores:
+  - `--temperature T` divides the scores by `T` before the draw. It is `0`, or a finite value from `0.01` to
+    `100`; the default is `0.3`, the model authors' configured temperature. `--temperature 0` draws nothing and
+    picks the most likely code.
+  - `--top-k N` keeps only the head's `N` most likely codes, and every code tied with the `N`th (`0`, the
+    default, keeps all; `N` past the head's code count keeps all). With no penalty, `--top-k 1` picks the most likely
+    code at any temperature. With `--temperature 0` (greedy) `--top-k` and `--seed` have no effect.
+  - `--repetition-penalty R` divides a positive score, and multiplies a negative one, by `R` for each code that
+    head picked in the last 32 frames (finite, `> 0`; `1`, the default, is off). With `--temperature 0` only `1`
+    is accepted. A penalty so large or so small that a score overflows is refused when the frame is
+    drawn, naming the head.
+  - `--seed N` seeds the draws: the same text, knobs and seed write the same WAV on this machine and build.
+    Without it the seed is fresh entropy. A run that draws prints its seed, given or not, on the startup line
+    on stderr (`decoding temperature 0.3 top-k 0 repetition-penalty 1 over 32 frames seed <N>`; a run at
+    `--temperature 0` prints `decoding greedy`), and writes it in the `--frames-out` JSON's `decoding` object.
+- A knob out of its range is refused by name before anything loads, and so are `--top-p` and `--min-p`: the
+  speech reference samples with `--temperature`, `--top-k` and `--repetition-penalty` only.
+- The chat flags and every lane but `cpu` are refused by name before anything loads.
 
 stderr ends with `caldrix: wrote <path> (<N> samples at <rate> Hz, <S> s)`; the length in seconds is the sample
 count over the rate, not a measurement. stdout stays empty.
 
 What has run, at the desk on the CPU lane (x86-64-v3): `caldrix run` on a Gepard 1.0 directory wrote a WAV for one
 sentence, "The capital of France is Paris.", and nothing else has been run through `caldrix run` this way. For that
-sentence the codec frames equal the authors' reference runner's. Its samples are at most one 16-bit level from
+sentence the greedy codec frames equal the authors' reference runner's. Its samples are at most one 16-bit level from
 NVIDIA's decoder run on the same frames over the same F16 weights (the published decoder file's, widened). NVIDIA's
 decoder over its original f32 weights differs from that by up to 6 levels on this sentence, because the published
 file rounded those weights to F16. No sound quality or speed is claimed.
@@ -250,12 +270,12 @@ file rounded those weights to F16. No sound quality or speed is claimed.
 | `--ctx N` | the compiled context length, in tokens | `2048` |
 | `--backend auto\|hip\|metal\|nvidia\|cpu` | the lane: AMD GPU, Apple GPU, NVIDIA GPU or CPU | `auto`: the first usable of `metal`, `hip`, `cpu`; ahead of `hip` and `cpu`, an NVIDIA GPU for a dense Llama, Qwen3 or Qwen2 model in a local directory that fits its free memory ([doctor.md](doctor.md#nvidia)) |
 | `--draft-model DIR\|ALIAS\|REPO` | speculate with this draft model: a directory, an alias or a Hugging Face repo ([Speculative decoding](#speculative-decoding)) | none |
-| `--temperature T` | sample the next token at temperature `T` (finite, `>= 0`; `0` picks the most likely token) | `0` |
-| `--top-k N` | keep only the `N` most likely tokens (`0` keeps all) | `0` |
-| `--top-p P` | keep the smallest set of tokens whose probability adds up to `P` (`0 < P <= 1`; `1` keeps all) | `1` |
-| `--min-p M` | drop tokens whose probability is below `M` times the most likely token's (`0 <= M <= 1`) | `0` |
-| `--repetition-penalty R` | divide the score of each token already in the last 64 tokens of prompt and reply by `R` (finite, `> 0`; `1` is off) | `1` |
-| `--seed N` | seed the random draw, so the same prompt gives the same reply on this machine and build | fresh entropy per reply |
+| `--temperature T` | sample the next token at temperature `T` (finite, `>= 0`; `0` picks the most likely token); for a speech model, each head's code ([Speaking text](#speaking-text)) | `0`; for a speech model, `0.3` |
+| `--top-k N` | keep only the `N` most likely tokens (`0` keeps all); for a speech model, codes per head | `0` |
+| `--top-p P` | keep the smallest set of tokens whose probability adds up to `P` (`0 < P <= 1`; `1` keeps all); refused for a speech model | `1` |
+| `--min-p M` | drop tokens whose probability is below `M` times the most likely token's (`0 <= M <= 1`); refused for a speech model | `0` |
+| `--repetition-penalty R` | divide the score of each token already in the last 64 tokens of prompt and reply by `R` (finite, `> 0`; `1` is off); for a speech model, each head's codes of the last 32 frames | `1` |
+| `--seed N` | seed the random draw, so the same prompt gives the same reply on this machine and build; a speech run prints the seed it used | fresh entropy per reply |
 
 Any other flag goes to Inferno's serving library, which checks it: `--dtype`, `--threads`, `--cpu-isa`,
 `--weight-budget` and the rest are the serving flags in [serve.md](serve.md#flags). A flag is checked, and the
