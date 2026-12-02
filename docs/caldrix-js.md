@@ -282,8 +282,10 @@ interface AudioChunk {
   larger than on one thread; set `maxContext` for the same context on both. The extra threads are workers the
   page starts from the same `dist/worker.js` as the engine's own; a thread worker that fails ends the engine
   (the speech under way and every later call fail with `backend`, naming the thread worker), and `dispose()`
-  ends every one. If a thread worker ends without reporting an error, a speech in progress does not finish and cancelling it does not
-  return; `dispose()` ends the engine.
+  ends every one. If a thread worker stops taking part without reporting an error (the browser ended it quietly), the
+  page notices within bounded limits: a thread worker that has not taken up a call within 10 s, or no thread making
+  progress for 120 s while a call is in flight, ends the engine with the same `backend` error (`load the model again`),
+  and cancelling returns within the same limits (an abort during a hung call is read only after the watchdog has ended the call, not at once). The page checks about once a second, and later in a background tab, whose timers the browser slows. What stays unnoticed is the speech worker itself ending between calls.
 - **`checkSpeech`** answers before any weight byte: the download a load makes (the weights and the codec file,
   `bytes`), the memory it needs (`memory`; on threads the two memories' sum), the context and the clamp, the
   threads it would run on (`threads`), the speech module's own memory (`heapMemory`) and the shared one
