@@ -14,7 +14,8 @@ Q8_0) run on the `metal` lane and, at the desk, on the `cpu` lane (`x86-64-v3`);
 tags were token-exact in f32 on one MI300X ([Ollama tags](#ollama-tags)). Mistral is accepted
 by the import but has not been verified on hardware. NemotronH (`NemotronHForCausalLM`) runs on the `cpu` lane,
 from a dense checkpoint at the f32 plan, an MLX one or a GGUF file in the kinds its records hold, on the `metal` lane from a dense checkpoint or a `Q8_0` GGUF file at the f32 plan, and in the browser, on both tiers, from a GGUF file only ([What the import refuses](#what-the-import-refuses)). Raon-1-nano
-(`Raon1NanoForCausalLM`) runs on the `cpu` lane alone, from a dense checkpoint at the f32 plan
+(`Raon1NanoForCausalLM`) runs on the `cpu` lane alone, from a dense checkpoint at the f32 plan, and Raon-1-mini
+(`Raon1MiniForCausalLM`) on the `cpu` lane alone, at the f32 plan with its routed experts read as stored (mxfp8)
 ([What the import refuses](#what-the-import-refuses)). FLUX.2 klein 4B, an image pipeline, makes images
 from a prompt on the `cpu` and `metal` lanes ([Image pipelines](#image-pipelines)).
 
@@ -157,7 +158,8 @@ Quantized safetensors checkpoints are covered in
   run one. Some MLX checkpoints with a mixture of experts are refused before any download; the `model
   support` block names which.
 - FP8 checkpoints and every other quantization method are refused by name, before any weight file is
-  downloaded.
+  downloaded. The one exception is Raon-1-mini's mxfp8 routed experts, read in place on the `cpu` lane
+  ([What the import refuses](#what-the-import-refuses)).
 
 ## GGUF files of a Hugging Face repo
 
@@ -335,8 +337,8 @@ A gated repo needs its terms accepted on the Hub with your account, then `HF_TOK
 `config.json` must declare exactly one architecture, one of `LlamaForCausalLM`, `MistralForCausalLM`,
 `Qwen2ForCausalLM`, `Qwen3ForCausalLM`, `Qwen3MoeForCausalLM`, `Qwen3_5ForCausalLM`,
 `Qwen3_5ForConditionalGeneration` (text only), `Idefics3ForConditionalGeneration` (the CPU lane only),
-`NemotronHForCausalLM` (below) and `Raon1NanoForCausalLM` (below) (`MistralForCausalLM` is accepted, not
-verified on hardware).
+`NemotronHForCausalLM` (below), `Raon1NanoForCausalLM` (below) and `Raon1MiniForCausalLM` (below)
+(`MistralForCausalLM` is accepted, not verified on hardware).
 Every other architecture is refused by name. Within those, the import refuses:
 
 - a `torch_dtype` other than bf16, f32 or f16, and any tensor stored as a type other than f32, f16 or bf16,
@@ -445,6 +447,22 @@ Every other architecture is refused by name. Within those, the import refuses:
   request gave its first 11 and stopped at its 12th, the model's stop token `<|im_end|>`. No error bound is
   claimed for it: two premises of the bounds derived for its operations do not hold on its weights. Every other
   lane (the browser's two tiers included), `--dtype bf16` and `--weight-budget` are refused by name.
+- Raon-1-mini (`Raon1MiniForCausalLM`) anywhere but the `cpu` lane: it runs there resident at the f32 plan from its
+  published checkpoint, the one exception to the stored-type rule above: its 128 routed experts are read in place, as
+  stored (mxfp8 codes and their scales), from the checkpoint's mapped files, so the page cache holds what fits of their
+  26.5 GB and the process does not copy them. `caldrix`'s fit counts them on a line of their own, outside `needed` (a
+  repository looked up on the Hub before download gets no `needed` figure); on the desk's runs, `needed` (13.0 GiB at a
+  2048-token context) was 0.26 to 0.30 GiB under the measured peak, so leave more room than it states. A desk reading and not a hardware run: on `KRAFTON/Raon-1-mini` the
+  engine gave the 16 greedy tokens of KRAFTON's reference at f32 on one prompt at both of its reasoning-effort steering
+  strengths, and `caldrix run --backend cpu` and one `caldrix serve` request gave the same 16 at the default strength,
+  the strength `caldrix run`, `/v1/completions` and `/v1/chat/completions` apply. Thinking cannot be turned off through
+  those: `/v1/chat/completions` accepts `chat_template_kwargs` and does not read it, so a request carrying
+  `enable_thinking: false` is rendered with thinking on, and `reasoning_effort` is refused unless absent or `null`
+  ([api.md](api.md)). `/v1/systemone`, without a decider configured, renders each question with thinking off and runs
+  it at the thinking-off strength; that path has not been run on this model. No error bound is claimed for it: the
+  bounds derived for its operations were not read against the reference on its weights. Every other lane (the browser's
+  two tiers included), `--dtype bf16` and `--weight-budget` are refused by name, and so is any other checkpoint with
+  mxfp8 or FP8 weights.
 
 A checkpoint whose `config.json` ties the output head to the embedding but which ships a different
 `lm_head.weight` runs with the shipped head, as transformers does; the command line says so at load (the

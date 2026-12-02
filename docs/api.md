@@ -386,6 +386,7 @@ only when it is absent, `null` or at the neutral value shown:
 - `logprobs`: `false` or `0`
 - `logit_bias`: `{}`; `tools`: `[]`; `tool_choice`: `"none"`
 - `response_format`: `{"type": "text"}`
+- `reasoning_effort`: accepted only when absent or `null`
 
 ## Errors
 
