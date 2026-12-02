@@ -230,9 +230,16 @@ interface SpeechLoadOptions {
   offline?: boolean;
   hubBaseUrl?: string;
   maxContext?: number;
+  threads?: number;
   signal?: AbortSignal;
   assets?: LoadOptions["assets"];
   onProgress?: LoadOptions["onProgress"];
+}
+
+interface SpeechThreads {
+  used: number;
+  asked: number | null;
+  reason: string | null;
 }
 
 interface SpeakOptions {
@@ -262,10 +269,25 @@ interface AudioChunk {
   `config.json`, `gepard_config.json`, the weights and the tokenizer at the listing's commit, and the codec file
   the speech module pins, from that file's own repo, at its pinned commit, held to its pinned size and sha256
   before it is read: other bytes are refused (`digest`) and not kept. `maxContext` is the context the model is
-  lowered at; without it the default is clamped to fit one wasm32 memory, and `doctor().contextClamp` says so.
+  lowered at; without it the default is clamped to fit the memory the load runs in (one wasm32 memory, or on
+  threads each of two), and `doctor().contextClamp` says so.
   `assets.hostWasm` names the speech module's `.wasm` (`host/caldrix_speech_bg.wasm` by default).
+- **`threads`** is how many threads a speech runs on: absent, the core count the browser reports, at most 8 and
+  at least 1; given, a whole number in 1..=64 (anything else is refused, `request`, naming `threads`). Threads run
+  only on a cross-origin isolated page: the page that loads caldrix.js is served with
+  `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: credentialless` (or
+  `require-corp`), and the browser has `SharedArrayBuffer` and WebAssembly threads. Without one of them the load
+  runs on one thread exactly as it does with no threads asked, and is not an error. On threads the model loads
+  over two memories, the speech module's own and one shared by every thread, so the default context can be
+  larger than on one thread; set `maxContext` for the same context on both. The extra threads are workers the
+  page starts from the same `dist/worker.js` as the engine's own; a thread worker that fails ends the engine
+  (the speech under way and every later call fail with `backend`, naming the thread worker), and `dispose()`
+  ends every one. If a thread worker ends without reporting an error, a speech in progress does not finish and cancelling it does not
+  return; `dispose()` ends the engine.
 - **`checkSpeech`** answers before any weight byte: the download a load makes (the weights and the codec file,
-  `bytes`), the memory it needs (`memory`), the context and the clamp, or the refusal by kind.
+  `bytes`), the memory it needs (`memory`; on threads the two memories' sum), the context and the clamp, the
+  threads it would run on (`threads`), the speech module's own memory (`heapMemory`) and the shared one
+  (`sharedMemory`, `null` on one thread's path), or the refusal by kind.
 - **`speak`** yields `AudioChunk`s in `index` order from 0, each mono samples at the codec's `sampleRate`; the
   last is `done` with `finishReason` `stop` (the model's stop) or `max_frames`. The pieces concatenated are one
   whole decode of the frames. The knobs are the caldrix CLI's, with its defaults and ranges; `seed` is reported
@@ -274,8 +296,14 @@ interface AudioChunk {
   starts at piece 0. `onFrames` is called with the frames made so far after each frame; a throw from it stops the
   speech, which then rejects with that error. The text goes to the engine's worker and nowhere else: it is never
   logged and never in an error.
-- **`doctor()`** reports the model and commit, the context, the codec file and its pin, the download and the
-  memory, where each file and the package's own files came from, and `why` the tier.
+- **`doctor()`** reports the model and commit, the context the load ran at, the codec file and its pin, the
+  download and the memory, where each file and the package's own files came from, and `why` the tier.
+  `threads` (`SpeechThreads`) is `used`, the threads the speech runs on (the engine's worker counts as one; the
+  load may settle fewer than asked so that each memory fits), `asked`, the `threads` option as given (`null` when
+  absent), and `reason`, why it runs on one thread where threads were asked or automatic and could not run: `"this
+  page is not cross-origin isolated"`, `"this browser has no SharedArrayBuffer"`, `"this browser does not run
+  WebAssembly threads"` or `"the shared memory could not be created"`, else `null` (`threads: 1` on a page that
+  can run threads runs the threaded path on one thread, with no reason).
 - **`toWav`** writes the pieces as a 16-bit PCM mono WAV file at their sample rate, converting each sample as the
   caldrix CLI's writer does, byte for byte; no samples, a sample that is not finite, or pieces of two sample rates
   are refused (`request`).
