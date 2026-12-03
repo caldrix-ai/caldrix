@@ -16,6 +16,9 @@ by the import but has not been verified on hardware. NemotronH (`NemotronHForCau
 from a dense checkpoint at the f32 plan, an MLX one or a GGUF file in the kinds its records hold, on the `metal` lane from a dense checkpoint or a `Q8_0` GGUF file at the f32 plan, and in the browser, on both tiers, from a GGUF file only ([What the import refuses](#what-the-import-refuses)). Raon-1-nano
 (`Raon1NanoForCausalLM`) runs on the `cpu` lane alone, from a dense checkpoint at the f32 plan, and Raon-1-mini
 (`Raon1MiniForCausalLM`) on the `cpu` lane alone, at the f32 plan with its routed experts read as stored (mxfp8)
+([What the import refuses](#what-the-import-refuses)). Gemma 4 E2B (`Gemma4ForConditionalGeneration`, as text
+only, and `Gemma4ForCausalLM`) runs on the `cpu` lane alone, at the f32 plan, from a dense checkpoint or kept
+compressed from the MLX checkpoint `JANGQ-AI/gemma-4-E2B-it-qat-JANG_4M`
 ([What the import refuses](#what-the-import-refuses)). FLUX.2 klein 4B, an image pipeline, makes images
 from a prompt on the `cpu` and `metal` lanes ([Image pipelines](#image-pipelines)).
 
@@ -155,7 +158,10 @@ Quantized safetensors checkpoints are covered in
   reading of one checkpoint, not a run.
 - MLX checkpoints are kept compressed on the `cpu` lane where a `cpu` record holds their variant, and
   expanded in memory at load otherwise; the `cpu` lane has desk readings, not runs, and no other lane has
-  run one. Some MLX checkpoints with a mixture of experts are refused before any download; the `model
+  run one. Affine 8-bit group 32 with f16 scales joined the recorded variants on the Gemma 4 E2B checkpoint
+  `JANGQ-AI/gemma-4-E2B-it-qat-JANG_4M` (its attention projections); the variant is admitted for every model
+  the `cpu` lane's MLX rule covers, though only Gemma 4's linear layers have run it, and no MLX embedding in it
+  has. Some MLX checkpoints with a mixture of experts are refused before any download; the `model
   support` block names which.
 - FP8 checkpoints and every other quantization method are refused by name, before any weight file is
   downloaded. The one exception is Raon-1-mini's mxfp8 routed experts, read in place on the `cpu` lane
@@ -337,7 +343,8 @@ A gated repo needs its terms accepted on the Hub with your account, then `HF_TOK
 `config.json` must declare exactly one architecture, one of `LlamaForCausalLM`, `MistralForCausalLM`,
 `Qwen2ForCausalLM`, `Qwen3ForCausalLM`, `Qwen3MoeForCausalLM`, `Qwen3_5ForCausalLM`,
 `Qwen3_5ForConditionalGeneration` (text only), `Idefics3ForConditionalGeneration` (the CPU lane only),
-`NemotronHForCausalLM` (below), `Raon1NanoForCausalLM` (below) and `Raon1MiniForCausalLM` (below)
+`NemotronHForCausalLM` (below), `Raon1NanoForCausalLM` (below), `Raon1MiniForCausalLM` (below),
+`Gemma4ForConditionalGeneration` (text only, below) and `Gemma4ForCausalLM` (below)
 (`MistralForCausalLM` is accepted, not verified on hardware).
 Every other architecture is refused by name. Within those, the import refuses:
 
@@ -463,6 +470,30 @@ Every other architecture is refused by name. Within those, the import refuses:
   bounds derived for its operations were not read against the reference on its weights. Every other lane (the browser's
   two tiers included), `--dtype bf16` and `--weight-budget` are refused by name, and so is any other checkpoint with
   mxfp8 or FP8 weights.
+- Gemma 4 (`Gemma4ForConditionalGeneration`, read as text only, and `Gemma4ForCausalLM`) anywhere but the `cpu`
+  lane, and at any size but E2B's: E4B, 12B (`gemma4_unified`), 31B and 26B-A4B are refused as not in this release,
+  and any other shape as one no record holds, from `config.json` before any weight file is downloaded. E2B runs
+  there resident at the f32 plan, its per-layer embedding table held as stored (which `caldrix`'s fit of a local
+  directory counts); its media towers are dropped unread, and a request carrying an image or audio is refused by
+  name. A desk reading and not a hardware run: on `google/gemma-4-E2B-it`, `google/gemma-4-E2B-it-qat-q4_0-unquantized`
+  and the MLX checkpoint `JANGQ-AI/gemma-4-E2B-it-qat-JANG_4M` (kept compressed: attention projections affine 8-bit,
+  the MLP and per-layer projections affine 4-bit, group 32, f16 scales) the engine gave the 16 greedy tokens of
+  transformers' own Gemma 4 class at f32 on one prompt, and `caldrix run --backend cpu` and one `caldrix serve`
+  chat request on each gave its first 8 and stopped at its 9th, the model's end-of-turn token; those runs were from
+  local directories. Looked up on the Hub before download, a repository is sized from what the model index records
+  of its safetensors headers (the per-layer table as stored and the weights the import keeps), which gives the same
+  figure as the directory of those files (tested on the recorded headers, not run from the Hub); an MLX one whose
+  table the index does not record is refused as one whose size `caldrix` cannot judge and is not listed as
+  runnable.
+  Another MLX conversion of E2B with a variant no `cpu` record holds is expanded in memory at load, provided its
+  token embedding, per-layer embedding table and per-layer gate matrices are stored dense (one that quantizes them
+  is refused by name, below); none has run.
+  No error bound and no speed are claimed for it. Every other lane (the browser's two tiers included),
+  `--dtype bf16`, `--weight-budget`, batched serving, speculative decoding and a GGUF file of it are refused by
+  name.
+- in an MLX conversion of Gemma 4, `.scales` stored beside the token embedding (the tied head), the per-layer
+  embedding table or a layer's per-layer gate matrices (`per_layer_input_gate`, `per_layer_projection`): inferno
+  reads those rows dense, as stored, on both routes, and the refusal names the tensor.
 
 A checkpoint whose `config.json` ties the output head to the embedding but which ships a different
 `lm_head.weight` runs with the shipped head, as transformers does; the command line says so at load (the

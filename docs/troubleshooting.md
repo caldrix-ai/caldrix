@@ -173,9 +173,13 @@ browser names the repo first and refuses before the first weight file.
 
 > `nothing else was downloaded`
 
-**Cause.** The import checks `config.json` before anything else. The architecture is not `LlamaForCausalLM`, `MistralForCausalLM`, `Qwen2ForCausalLM`, `Qwen3ForCausalLM`, `Qwen3MoeForCausalLM`, `Qwen3_5ForCausalLM`, `Qwen3_5ForConditionalGeneration`, `NemotronHForCausalLM` (which runs on the `cpu` lane and, in the forms the models page lists, the `metal` lane: use `--backend cpu` or `--backend metal`), `Raon1NanoForCausalLM` or `Raon1MiniForCausalLM` (which run on the `cpu` lane only: use `--backend cpu`), or `config.json` declares more than one; or an attention or MLP bias is set on an architecture other than Llama. For a Hub model the message ends by saying nothing else was downloaded.
+> `which is not in this release`
 
-**Fix.** Use a model in one of the supported architectures. The full list of what the import refuses is in [models.md](models.md#what-the-import-refuses).
+> `is a Gemma 4 size no record holds`
+
+**Cause.** The import checks `config.json` before anything else. The architecture is not `LlamaForCausalLM`, `MistralForCausalLM`, `Qwen2ForCausalLM`, `Qwen3ForCausalLM`, `Qwen3MoeForCausalLM`, `Qwen3_5ForCausalLM`, `Qwen3_5ForConditionalGeneration`, `NemotronHForCausalLM` (which runs on the `cpu` lane and, in the forms the models page lists, the `metal` lane: use `--backend cpu` or `--backend metal`), `Raon1NanoForCausalLM`, `Raon1MiniForCausalLM`, `Gemma4ForConditionalGeneration` or `Gemma4ForCausalLM` (which run on the `cpu` lane only: use `--backend cpu`; Gemma 4 at E2B's size only), or `config.json` declares more than one; or an attention or MLP bias is set on an architecture other than Llama; or it is a Gemma 4 model at a size other than E2B's (E4B, 12B, 31B and 26B-A4B are not in this release, and any other shape is one no record holds). For a Hub model the message ends by saying nothing else was downloaded.
+
+**Fix.** Use a model in one of the supported architectures (for Gemma 4, an E2B checkpoint with `--backend cpu`). The full list of what the import refuses is in [models.md](models.md#what-the-import-refuses).
 
 ### The download did not finish
 
