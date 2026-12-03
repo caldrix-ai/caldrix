@@ -231,12 +231,19 @@ interface SpeechLoadOptions {
   hubBaseUrl?: string;
   maxContext?: number;
   threads?: number;
+  codecWorkers?: number;
   signal?: AbortSignal;
   assets?: LoadOptions["assets"];
   onProgress?: LoadOptions["onProgress"];
 }
 
 interface SpeechThreads {
+  used: number;
+  asked: number | null;
+  reason: string | null;
+}
+
+interface SpeechCodecWorkers {
   used: number;
   asked: number | null;
   reason: string | null;
@@ -286,10 +293,41 @@ interface AudioChunk {
   page notices within bounded limits: a thread worker that has not taken up a call within 10 s, or no thread making
   progress for 120 s while a call is in flight, ends the engine with the same `backend` error (`load the model again`),
   and cancelling returns within the same limits (an abort during a hung call is read only after the watchdog has ended the call, not at once). The page checks about once a second, and later in a background tab, whose timers the browser slows. What stays unnoticed is the speech worker itself ending between calls.
+- **`codecWorkers`** is how many extra workers turn a speech's frames into samples while the engine's worker makes
+  the next frames, on a load that runs on one memory: a whole number in 0..=8 (anything else is refused, `request`,
+  naming `codecWorkers`); `0` runs everything in the engine's worker. Absent, it is automatic: none when the load runs
+  on the shared-memory path (a cross-origin isolated page that can run threads, `threads: 1` included), none when the
+  browser reports under 8 GiB of device memory, else the reported core count less one, at most 2 (none when the browser reports no core count; a browser that reports no device memory gets this
+  core-count rule, not the memory one). So a load with no `codecWorkers` on a page without shared memory may start
+  two codec workers, each needing `codecMemory` beside the engine's worker's memory (for the real Gepard checkpoint
+  `checkSpeech` answered 894,875,520 B, 853 MiB, at the desk: a reading);
+  pass `codecWorkers: 0` to keep to one worker. A count of 1 or
+  more beside a load that would run on more than one thread is refused (`request`) naming both options; `threads: 1`
+  with codec workers runs on one memory. Each codec worker is the package's `dist/worker.js` again, holding the codec
+  alone in a memory of its own (`checkSpeech`'s `codecMemory` each), runs the speech module's `.wasm` from the URL the
+  engine's worker loaded it from (the bundle's, the page's `assets.hostWasm` or the CDN's after a warned fallback;
+  a codec worker never falls back on its own, and one that cannot fetch it fails to start), and reads the model's configs and the codec file
+  from the browser's cache the load has just filled (no second download), checking them as the engine's worker does.
+  The audio is the same, byte for byte, at 0, 1, 2 and 3 codec workers by test (each piece is the same decode at
+  any count), and the pieces arrive in order. The first piece is not sooner by
+  design (it needs the backbone's first frames and one codec window whatever the count); later pieces can be. A codec worker that
+  fails to start or load, or has not loaded within 120 s, only lowers the count (down to none: the engine's worker
+  then loads everything), and `doctor().codecWorkers` says why; one that ends after it loaded and before the load
+  returns lowers it too, and when none is left the load runs once more without codec workers (its progress is
+  reported again). So does a load whose model does not fit beside the codec workers (the speech module refuses the
+  fit, or its memory cannot grow, while the engine's worker loads its part): the codec workers and that worker are
+  ended and the load runs once more without codec workers, `doctor().codecWorkers.reason` saying so. A load runs
+  again at most once. During a speech, a codec worker that fails, returns no samples for a piece within 120 s, or answers
+  with a piece it was not given, ends the speech and the engine with `backend`, naming it (no piece is retried; load the model again). Cancelling returns
+  at once; a codec worker in the middle of a window finishes it, and its samples are dropped. While the codec workers
+  load, the engine's worker holds the downloaded weights, so the page's memory then is the engine worker's and
+  theirs together. `dispose()` ends every codec worker.
 - **`checkSpeech`** answers before any weight byte: the download a load makes (the weights and the codec file,
   `bytes`), the memory it needs (`memory`; on threads the two memories' sum), the context and the clamp, the
   threads it would run on (`threads`), the speech module's own memory (`heapMemory`) and the shared one
-  (`sharedMemory`, `null` on one thread's path), or the refusal by kind.
+  (`sharedMemory`, `null` on one thread's path), the codec workers a load would start (`codecWorkers`) and one codec
+  worker's memory (`codecMemory`; each codec worker has its own, beside `memory`, not counted in it), or the refusal
+  by kind.
 - **`speak`** yields `AudioChunk`s in `index` order from 0, each mono samples at the codec's `sampleRate`; the
   last is `done` with `finishReason` `stop` (the model's stop) or `max_frames`. The pieces concatenated are one
   whole decode of the frames. The knobs are the caldrix CLI's, with its defaults and ranges; `seed` is reported
@@ -306,6 +344,11 @@ interface AudioChunk {
   page is not cross-origin isolated"`, `"this browser has no SharedArrayBuffer"`, `"this browser does not run
   WebAssembly threads"` or `"the shared memory could not be created"`, else `null` (`threads: 1` on a page that
   can run threads runs the threaded path on one thread, with no reason).
+  `codecWorkers` (`SpeechCodecWorkers`) is `used`, the codec workers the speech runs with, `asked`, the
+  `codecWorkers` option as given (`null` when absent), and `reason`, why `used` is not simply the count asked: `"this
+  page runs wasm threads"`, `"this device reports under 8 GiB of memory"`, `"the shared memory could not be created
+  after the count was chosen"`, `"a codec worker could not be started: …"` with the first failure's text, or `"the
+  model did not fit beside the codec workers"` (the load ran again without them), else `null`.
 - **`toWav`** writes the pieces as a 16-bit PCM mono WAV file at their sample rate, converting each sample as the
   caldrix CLI's writer does, byte for byte; no samples, a sample that is not finite, or pieces of two sample rates
   are refused (`request`).
@@ -313,9 +356,13 @@ interface AudioChunk {
   if that has passed; `stop()` stops what plays and ignores later pieces, and `onState` reports the seconds queued
   and whether one is playing. The page resumes the context after a user gesture; the player never closes it.
 
-No browser run of a published speech model is recorded. The package's browser tests run a tiny random-weight
-test model and a tiny test codec in headless Chromium: their frames equal the reference's, and the pieces equal
-one whole decode.
+A published speech model has run in a browser at one desk: `nineninesix/gepard-1.0` at its pinned commit, with its
+pinned codec file, in headless Chromium on a CPU, on one memory, on threads and with codec workers
+(the browser-gate record). Its files were a local copy held to the Hub's
+listing and served at the real repo ids by a test server, not downloaded from huggingface.co; no other browser or
+device has run it, and no one has judged the sound. The package's browser tests run a tiny random-weight test model
+and a tiny test codec in headless Chromium: their frames equal the reference's, and the pieces equal one whole
+decode.
 
 ## Options
 
