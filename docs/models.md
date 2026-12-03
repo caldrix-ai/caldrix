@@ -19,7 +19,9 @@ from a dense checkpoint at the f32 plan, an MLX one or a GGUF file in the kinds 
 ([What the import refuses](#what-the-import-refuses)). Gemma 4 E2B (`Gemma4ForConditionalGeneration`, as text
 only, and `Gemma4ForCausalLM`) runs on the `cpu` lane alone, at the f32 plan, from a dense checkpoint or kept
 compressed from the MLX checkpoint `JANGQ-AI/gemma-4-E2B-it-qat-JANG_4M`
-([What the import refuses](#what-the-import-refuses)). FLUX.2 klein 4B, an image pipeline, makes images
+([What the import refuses](#what-the-import-refuses)). GPT-2 (`GPT2LMHeadModel`) runs on the `cpu` lane and in the
+browser on both tiers, at the f32 plan and for completion only ([What the import refuses](#what-the-import-refuses)).
+FLUX.2 klein 4B, an image pipeline, makes images
 from a prompt on the `cpu` and `metal` lanes ([Image pipelines](#image-pipelines)).
 
 ## Aliases
@@ -344,7 +346,7 @@ A gated repo needs its terms accepted on the Hub with your account, then `HF_TOK
 `Qwen2ForCausalLM`, `Qwen3ForCausalLM`, `Qwen3MoeForCausalLM`, `Qwen3_5ForCausalLM`,
 `Qwen3_5ForConditionalGeneration` (text only), `Idefics3ForConditionalGeneration` (the CPU lane only),
 `NemotronHForCausalLM` (below), `Raon1NanoForCausalLM` (below), `Raon1MiniForCausalLM` (below),
-`Gemma4ForConditionalGeneration` (text only, below) and `Gemma4ForCausalLM` (below)
+`Gemma4ForConditionalGeneration` (text only, below), `Gemma4ForCausalLM` (below) and `GPT2LMHeadModel` (below)
 (`MistralForCausalLM` is accepted, not verified on hardware).
 Every other architecture is refused by name. Within those, the import refuses:
 
@@ -494,6 +496,17 @@ Every other architecture is refused by name. Within those, the import refuses:
 - in an MLX conversion of Gemma 4, `.scales` stored beside the token embedding (the tied head), the per-layer
   embedding table or a layer's per-layer gate matrices (`per_layer_input_gate`, `per_layer_projection`): inferno
   reads those rows dense, as stored, on both routes, and the refusal names the tensor.
+- GPT-2 (`GPT2LMHeadModel`, such as `openai-community/gpt2` and `distilbert/distilgpt2`) anywhere but the `cpu`
+  lane and the browser's two tiers: it runs there at the f32 plan from a safetensors checkpoint stored in f32 or f16
+  (f16 widened exactly), and it is a completion model (it ships no chat template, so `caldrix run` completes the
+  prompt and `caldrix serve`'s chat route refuses it). Its context is capped at its `n_positions` (1024 for
+  `openai-community/gpt2`), which is also its default context; a prompt plus `--max-tokens` past it is refused
+  by name, never slid or cut. A desk reading and not a hardware run: on `openai-community/gpt2` the `cpu` lane gave
+  transformers' 16 greedy tokens at f32 on two prompts, and the browser gave the same 16 on the WebAssembly tier and
+  on the WebGPU tier on software adapters only (no GPU has run it in a browser). `--backend metal` is admitted
+  for it, built and not yet run on a Mac, and `--backend auto` never picks it. The `hip` and `nvidia` lanes,
+  `--dtype bf16`, a bf16 checkpoint, a GPT-2 GGUF file, and converting or quantizing it to a GGUF file are
+  refused by name.
 
 A checkpoint whose `config.json` ties the output head to the embedding but which ships a different
 `lm_head.weight` runs with the shipped head, as transformers does; the command line says so at load (the

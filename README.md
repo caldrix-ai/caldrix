@@ -58,13 +58,14 @@ not been verified is listed as not verified on hardware; everything else is not 
 Release archives are built for `x86_64-linux` (glibc 2.38 or newer) and, from v0.1.1, `aarch64-darwin`
 (macOS 14.0 or newer on Apple silicon). The installer refuses any other platform.
 
-Models: the import accepts checkpoints of ten architectures (`LlamaForCausalLM`,
+Models: the import accepts checkpoints of eleven architectures (`LlamaForCausalLM`,
 `MistralForCausalLM`, `Qwen2ForCausalLM`, `Qwen3ForCausalLM`, the mixture-of-experts
 `Qwen3MoeForCausalLM`, Qwen3.5's `Qwen3_5ForCausalLM`, with `Qwen3_5ForConditionalGeneration` as text
 only, NemotronH's `NemotronHForCausalLM`, on the `cpu` lane and, in the forms the models page lists, the `metal` lane, and
 Raon-1-nano's `Raon1NanoForCausalLM` and Raon-1-mini's `Raon1MiniForCausalLM`, its routed experts read as
-stored (mxfp8), on the `cpu` lane only, and Gemma 4's `Gemma4ForConditionalGeneration`, as text only, and
-`Gemma4ForCausalLM`, at E2B's size, on the `cpu` lane only) in safetensors, bf16, f32 or f16. Mistral is accepted by the import but has not been verified on hardware.
+stored (mxfp8), on the `cpu` lane only, Gemma 4's `Gemma4ForConditionalGeneration`, as text only, and
+`Gemma4ForCausalLM`, at E2B's size, on the `cpu` lane only, and GPT-2's `GPT2LMHeadModel`, on the `cpu` lane and in
+the browser, from f32 or f16 weights at f32 and for completion only) in safetensors, bf16, f32 or f16. Mistral is accepted by the import but has not been verified on hardware.
 Aliases name the models Inferno has run on hardware, each pinned to a revision: `smollm2`,
 `smollm2-instruct`, `llama-8b`, `qwen3-0.6b`, `qwen3-30b-a3b` and `decider-0.8b` ([models.md](docs/models.md));
 `smollm2-instruct` (from v0.1.2) is verified on the CPU lane (x86-64-v3), not on Metal or AMD GPUs: its
