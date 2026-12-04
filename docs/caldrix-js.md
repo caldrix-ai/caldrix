@@ -336,7 +336,7 @@ interface AudioChunk {
   for, and `doctor().codec` says where the codec runs and why. During a speech the GPU codec worker is under the codec
   workers' rules (a failure, or no samples for a piece within 120 s, ends the speech and the engine with `backend`);
   a device lost during a speech ends it the same way ("the GPU device was lost"), and one lost between speeches is
-  reopened once, at the next speech's first piece and inside that piece's 120 s. Only software adapters have run it (SwiftShader in headless Chromium at the desk); no real GPU has.
+  reopened once, at the next speech's first piece and inside that piece's 120 s. At the desk only software adapters have run it (SwiftShader in headless Chromium). One real GPU has: on an Apple M1 Max, in Chromium on the Mac's own adapter, the small test model's cases and one speech of the real model passed, once each, every sample within the bound.
   On SwiftShader one window of the published codec took longer than that 120 s limit, and a speech of the real model under
   the package's limits ended with `backend` after its first piece.
 - **`checkSpeech`** answers before any weight byte: the download a load makes (the weights and the codec file,
