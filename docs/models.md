@@ -9,7 +9,8 @@ only) in safetensors, bf16, f32 or f16, and SmolVLM's vision-language architectu
 `--dtype f32`; quantized safetensors checkpoints are admitted in the formats
 [Quantized safetensors checkpoints](#quantized-safetensors-checkpoints) names. Qwen3.5 runs on the `cpu`,
 `hip` and `metal` lanes, and on the `nvidia` lane by `--backend nvidia` only ([Aliases](#aliases)); `inferno serve` also serves it on `--backend host`, its off-hardware test
-stand-in, which makes no hardware claim. Quantized Ollama tags (Q4_K_M and
+stand-in, which makes no hardware claim. A JANG conversion of Qwen3.5 dense runs on the `cpu` lane alone
+([Quantized safetensors checkpoints](#quantized-safetensors-checkpoints)). Quantized Ollama tags (Q4_K_M and
 Q8_0) run on the `metal` lane and, at the desk, on the `cpu` lane (`x86-64-v3`); on the `hip` lane five
 tags were token-exact in f32 on one MI300X ([Ollama tags](#ollama-tags)). Mistral is accepted
 by the import but has not been verified on hardware. NemotronH (`NemotronHForCausalLM`) runs on the `cpu` lane,
@@ -163,8 +164,20 @@ Quantized safetensors checkpoints are covered in
   run one. Affine 8-bit group 32 with f16 scales joined the recorded variants on the Gemma 4 E2B checkpoint
   `JANGQ-AI/gemma-4-E2B-it-qat-JANG_4M` (its attention projections); the variant is admitted for every model
   the `cpu` lane's MLX rule covers, though only Gemma 4's linear layers have run it, and no MLX embedding in it
-  has. Some MLX checkpoints with a mixture of experts are refused before any download; the `model
-  support` block names which.
+  has. Affine 6-bit group 64 with f16 scales joined them on the Qwen3.5 checkpoint
+  `JANGQ-AI/Qwen3.5-4B-JANG_4S` (32 of its modules; the rest, its embedding among them, are 4-bit); it too is
+  admitted for every model the `cpu` lane's MLX rule covers, though only Qwen3.5's linear layers have run it,
+  and no MLX embedding in it has. Some MLX checkpoints with a mixture of experts are refused before any
+  download; the `model support` block names which.
+- A JANG conversion of Qwen3.5 (an MLX checkpoint of the dense model with `jang_config.json` beside its
+  `config.json`) runs on the `cpu` lane alone; every other lane, and the browser, refuse it by name before any
+  weight file is read or downloaded. Each module's bits and group are read from its tensors where
+  `config.json`'s per-module entries disagree with them, and the stale top-level `rope_parameters` copy in its
+  `config.json` is not read; a line at load says so for each. `JANGQ-AI/Qwen3.5-4B-JANG_4S` is the one recorded,
+  a desk reading and not a hardware run: kept compressed at `x86-64-v3`, the engine gave the 16 greedy tokens
+  of transformers' Qwen3.5 class at f32 over its dequantized weights on one prompt, and `caldrix run --backend
+  cpu` and one `caldrix serve` chat request gave the same 16. Its expanded route has not run, nor has any
+  other size of the family: the 9B and the others are admitted by their variants and have not run.
 - FP8 checkpoints and every other quantization method are refused by name, before any weight file is
   downloaded. The one exception is Raon-1-mini's mxfp8 routed experts, read in place on the `cpu` lane
   ([What the import refuses](#what-the-import-refuses)).
@@ -364,6 +377,10 @@ Every other architecture is refused by name. Within those, the import refuses:
 - dimensions out of bounds or inconsistent with each other;
 - an `lm_head.weight` beside a tied embedding whose shape or type differs from the embedding's;
 - for Qwen3.5, any `config.json` key outside the set it reads, and an active sliding window;
+- for dense Qwen3.5, a `jang_config.json` beside `config.json` that is not a regular file once links are
+  followed, is over 64 KiB, gives both or neither of its two forms' keys (`version` and `format`), holds a
+  value out of its bounds, or disagrees with `config.json` or with the bits the quantized modules' tensors
+  store; and, with a valid one, any lane but `cpu`;
 - a multi-head latent attention conversion (a `config.json` with an `mha2mla` block) other than a Qwen3's
   `uniform` selection from start point 0 and two `2-norm` conversions of a Qwen2
   (`OpenMOSS-Team/qwen2-0_5B-rope8-d_kv_16-refactor` and `OpenMOSS-Team/qwen2.5-0_5B-rope8-d_kv_32-refactor`,
