@@ -210,9 +210,9 @@ message, `j` the part), and leaves the engine usable:
 ## Speech
 
 A speech model (a Gepard checkpoint: its listing has `gepard_config.json`) loads by its Hugging Face repo id
-with `Caldrix.loadSpeech`, on the wasm tier alone, in a worker of its own; `SpeechEngine.speak` streams the
-audio a text makes, piece by piece, as the frames are made. `toWav` writes the pieces as a WAV file and
-`createSpeechPlayer` plays them back to back on a Web Audio context.
+with `Caldrix.loadSpeech`, on the wasm tier (its codec on WebGPU when the page asks), in a worker of its own;
+`SpeechEngine.speak` streams the audio a text makes, piece by piece, as the frames are made. `toWav` writes the
+pieces as a WAV file and `createSpeechPlayer` plays them back to back on a Web Audio context.
 
 `Caldrix.loadSpeech` and `Caldrix.checkSpeech` are listed under [The API](#the-api); the rest:
 
@@ -227,6 +227,7 @@ function createSpeechPlayer(ctx: AudioContext): SpeechPlayer;
 
 interface SpeechLoadOptions {
   backend?: "auto" | "wasm";
+  codecBackend?: "auto" | "wasm" | "webgpu";
   offline?: boolean;
   hubBaseUrl?: string;
   maxContext?: number;
@@ -322,12 +323,30 @@ interface AudioChunk {
   at once; a codec worker in the middle of a window finishes it, and its samples are dropped. While the codec workers
   load, the engine's worker holds the downloaded weights, so the page's memory then is the engine worker's and
   theirs together. `dispose()` ends every codec worker.
+- **`codecBackend`** is where a speech's frames are turned into samples: `"auto"` (the default) and `"wasm"` are the
+  paths above (`"auto"` is `"wasm"`); `"webgpu"`, an opt-in, runs the codec in one more worker (the package's
+  `dist/worker.js` again) on the browser's WebGPU device, while the engine's worker runs the backbone alone on one
+  memory (`threads` absent then means one thread, on a cross-origin isolated page too). Any other value is refused
+  (`request`), and so are `codecWorkers` 1 or more and `threads` above 1 beside `"webgpu"`, naming both options. The
+  GPU's audio is not byte-equal to the wasm path's: the frames and pieces are the same, and every sample is held
+  within a bound on the f32 wave that was measured at the desk and fixed with headroom (observed, not derived). When
+  the browser has no WebGPU, or the GPU codec worker fails, refuses its device or has not loaded within 120 s, the
+  same load falls back: codec workers on the CPU at the automatic count of a load on one thread (none with an
+  explicit `codecWorkers: 0`), else the engine's worker decodes; a load never fails because the GPU codec was asked
+  for, and `doctor().codec` says where the codec runs and why. During a speech the GPU codec worker is under the codec
+  workers' rules (a failure, or no samples for a piece within 120 s, ends the speech and the engine with `backend`);
+  a device lost during a speech ends it the same way ("the GPU device was lost"), and one lost between speeches is
+  reopened once, at the next speech's first piece and inside that piece's 120 s. Only software adapters have run it (SwiftShader in headless Chromium at the desk); no real GPU has.
+  On SwiftShader one window of the published codec took longer than that 120 s limit, and a speech of the real model under
+  the package's limits ended with `backend` after its first piece.
 - **`checkSpeech`** answers before any weight byte: the download a load makes (the weights and the codec file,
   `bytes`), the memory it needs (`memory`; on threads the two memories' sum), the context and the clamp, the
   threads it would run on (`threads`), the speech module's own memory (`heapMemory`) and the shared one
   (`sharedMemory`, `null` on one thread's path), the codec workers a load would start (`codecWorkers`) and one codec
-  worker's memory (`codecMemory`; each codec worker has its own, beside `memory`, not counted in it), or the refusal
-  by kind.
+  worker's memory (`codecMemory`; each codec worker has its own, beside `memory`, not counted in it), where the codec
+  would run (`codecBackend`, `"webgpu"` when it was asked and the page has a usable WebGPU adapter), why not on the GPU
+  when it was asked (`codecBackendReason`) and the bytes the GPU codec creates on the device (`codecDeviceMemory`, 0
+  when it would not run there; 507,798,740 B for the published codec, its weights and both window programs' buffers), or the refusal by kind.
 - **`speak`** yields `AudioChunk`s in `index` order from 0, each mono samples at the codec's `sampleRate`; the
   last is `done` with `finishReason` `stop` (the model's stop) or `max_frames`. The pieces concatenated are one
   whole decode of the frames. The knobs are the caldrix CLI's, with its defaults and ranges; `seed` is reported
@@ -348,7 +367,11 @@ interface AudioChunk {
   `codecWorkers` option as given (`null` when absent), and `reason`, why `used` is not simply the count asked: `"this
   page runs wasm threads"`, `"this device reports under 8 GiB of memory"`, `"the shared memory could not be created
   after the count was chosen"`, `"a codec worker could not be started: …"` with the first failure's text, or `"the
-  model did not fit beside the codec workers"` (the load ran again without them), else `null`.
+  model did not fit beside the codec workers"` (the load ran again without them), else `null`; beside the GPU codec
+  `used` is 0 with `"the GPU codec decodes the speech in their place"`. `codec` names the codec file and its pin,
+  where the pieces are decoded (`backend`, `"wasm"` or `"webgpu"`), the `codecBackend` asked (`asked`), why the
+  codec is not on the GPU when `"webgpu"` was asked (`reason`: `"this browser has no WebGPU"` or `"the GPU codec
+  could not be started: …"`, else `null`) and on the GPU the `adapter` (`webgpu (<adapter>)`).
 - **`toWav`** writes the pieces as a 16-bit PCM mono WAV file at their sample rate, converting each sample as the
   caldrix CLI's writer does, byte for byte; no samples, a sample that is not finite, or pieces of two sample rates
   are refused (`request`).
