@@ -325,18 +325,23 @@ interface AudioChunk {
   theirs together. `dispose()` ends every codec worker.
 - **`codecBackend`** is where a speech's frames are turned into samples: `"auto"` (the default) and `"wasm"` are the
   paths above (`"auto"` is `"wasm"`); `"webgpu"`, an opt-in, runs the codec in one more worker (the package's
-  `dist/worker.js` again) on the browser's WebGPU device, while the engine's worker runs the backbone alone on one
-  memory (`threads` absent then means one thread, on a cross-origin isolated page too). Any other value is refused
-  (`request`), and so are `codecWorkers` 1 or more and `threads` above 1 beside `"webgpu"`, naming both options. The
+  `dist/worker.js` again) on the browser's WebGPU device, while the engine's worker runs the backbone, on one memory
+  (`threads` absent then means one thread, on a cross-origin isolated page too, and so does an explicit `threads: 1`)
+  or, with an explicit `threads` above 1, on wasm threads over a shared memory (a cross-origin isolated page that can
+  run threads; on a page that cannot, the load runs on one memory with the GPU codec and `doctor().threads` says why).
+  Any other value is refused (`request`), and so is `codecWorkers` 1 or more beside `"webgpu"`, with or without `threads`,
+  naming both options. Threads beside the GPU codec produce the one-thread frames (asserted on the small test model's cases in
+  a browser on a software adapter). The
   GPU's audio is not byte-equal to the wasm path's: the frames and pieces are the same, and every sample is held
   within a bound on the f32 wave that was measured at the desk and fixed with headroom (observed, not derived). When
   the browser has no WebGPU, or the GPU codec worker fails, refuses its device or has not loaded within 120 s, the
   same load falls back: codec workers on the CPU at the automatic count of a load on one thread (none with an
-  explicit `codecWorkers: 0`), else the engine's worker decodes; a load never fails because the GPU codec was asked
-  for, and `doctor().codec` says where the codec runs and why. During a speech the GPU codec worker is under the codec
+  explicit `codecWorkers: 0`), else the engine's worker decodes (on a threaded load, the speech worker decodes and no
+  CPU codec workers start; a load that has to run again after a started GPU codec died is the same plain threaded
+  load); a load never fails because the GPU codec was asked for, and `doctor().codec` says where the codec runs and why. During a speech the GPU codec worker is under the codec
   workers' rules (a failure, or no samples for a piece within 120 s, ends the speech and the engine with `backend`);
   a device lost during a speech ends it the same way ("the GPU device was lost"), and one lost between speeches is
-  reopened once, at the next speech's first piece and inside that piece's 120 s. At the desk only software adapters have run it (SwiftShader in headless Chromium). One real GPU has: on an Apple M1 Max, in Chromium on the Mac's own adapter, the small test model's cases and one speech of the real model passed, once each, every sample within the bound.
+  reopened once, at the next speech's first piece and inside that piece's 120 s. At the desk only software adapters have run it (SwiftShader in headless Chromium): with threads, the small test model's browser cases and one speech of the real model; no real GPU has run the GPU codec with threads. The GPU codec alone, without threads, has run on one real GPU: on an Apple M1 Max, in Chromium on the Mac's own adapter, the small test model's cases and one speech of the real model passed, once each, every sample within the bound.
   On SwiftShader one window of the published codec took longer than that 120 s limit, and a speech of the real model under
   the package's limits ended with `backend` after its first piece.
 - **`checkSpeech`** answers before any weight byte: the download a load makes (the weights and the codec file,
