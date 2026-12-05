@@ -376,8 +376,10 @@ interface AudioChunk {
   `doctor().backbone` (`SpeechBackboneReport`) is `backend` (`"wasm"` or `"webgpu"`), `asked` (the option as given,
   `"auto"` when absent), `reason` (why not on the GPU when it was asked, else `null`) and on the GPU the `adapter`.
   A device lost during a speech, or a step that returns nothing in 120 s, ends the speech and the engine with
-  `backend`; one lost between speeches is reopened once at the next speech. Only software adapters have run it
-  (SwiftShader in headless Chromium, and a software Vulkan adapter outside the browser); no real GPU has. On a
+  `backend`; one lost between speeches is reopened once at the next speech. It has run on one real GPU, a Mac's in
+  Chromium, where a speech of the real model with the GPU backbone, beside the GPU codec and beside two CPU codec
+  workers, finished with every frame equal to the wasm backbone's; and on software adapters (SwiftShader in headless
+  Chromium, and a software Vulkan adapter outside the browser). On a
   software adapter (SwiftShader) a speech of the real model with the GPU backbone beside the GPU codec ended with the
   browser's GPU process crashing (`backend`, the device lost), and its cause is not established; the GPU backbone
   with codec workers on the CPU finished there. No speed is
