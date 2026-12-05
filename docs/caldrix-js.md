@@ -210,7 +210,7 @@ message, `j` the part), and leaves the engine usable:
 ## Speech
 
 A speech model (a Gepard checkpoint: its listing has `gepard_config.json`) loads by its Hugging Face repo id
-with `Caldrix.loadSpeech`, on the wasm tier (its codec on WebGPU when the page asks), in a worker of its own;
+with `Caldrix.loadSpeech`, on the wasm tier (its codec, and its backbone, on WebGPU when the page asks), in a worker of its own;
 `SpeechEngine.speak` streams the audio a text makes, piece by piece, as the frames are made. `toWav` writes the
 pieces as a WAV file and `createSpeechPlayer` plays them back to back on a Web Audio context.
 
@@ -228,6 +228,7 @@ function createSpeechPlayer(ctx: AudioContext): SpeechPlayer;
 interface SpeechLoadOptions {
   backend?: "auto" | "wasm";
   codecBackend?: "auto" | "wasm" | "webgpu";
+  backboneBackend?: "auto" | "wasm" | "webgpu";
   offline?: boolean;
   hubBaseUrl?: string;
   maxContext?: number;
@@ -248,6 +249,13 @@ interface SpeechCodecWorkers {
   used: number;
   asked: number | null;
   reason: string | null;
+}
+
+interface SpeechBackboneReport {
+  backend: "wasm" | "webgpu";
+  asked: "auto" | "wasm" | "webgpu";
+  reason: string | null;
+  adapter?: string;
 }
 
 interface SpeakOptions {
@@ -318,7 +326,8 @@ interface AudioChunk {
   reported again). So does a load whose model does not fit beside the codec workers (the speech module refuses the
   fit, or its memory cannot grow, while the engine's worker loads its part): the codec workers and that worker are
   ended and the load runs once more without codec workers, `doctor().codecWorkers.reason` saying so. A load runs
-  again at most once. During a speech, a codec worker that fails, returns no samples for a piece within 120 s, or answers
+  again at most once for the codec workers (a load that asked for `backboneBackend: "webgpu"` and whose weights did not
+  reach the device may first run once more on the wasm backbone, so at most three runs). During a speech, a codec worker that fails, returns no samples for a piece within 120 s, or answers
   with a piece it was not given, ends the speech and the engine with `backend`, naming it (no piece is retried; load the model again). Cancelling returns
   at once; a codec worker in the middle of a window finishes it, and its samples are dropped. While the codec workers
   load, the engine's worker holds the downloaded weights, so the page's memory then is the engine worker's and
@@ -344,6 +353,35 @@ interface AudioChunk {
   reopened once, at the next speech's first piece and inside that piece's 120 s. With threads, software adapters at the desk (SwiftShader in headless Chromium) have run the small test model's browser cases and one speech of the real model, and one real GPU has run one speech of the real model: on an Apple M1 Max, in Chromium on the Mac's own adapter, with 8 threads, once, every frame equal to the one-thread frames and every sample within the bound; no real GPU has run the small test model's cases with threads. The GPU codec alone, without threads, has run on one real GPU: on an Apple M1 Max, in Chromium on the Mac's own adapter, the small test model's cases and one speech of the real model passed, once each, every sample within the bound.
   On SwiftShader one window of the published codec took longer than that 120 s limit, and a speech of the real model under
   the package's limits ended with `backend` after its first piece.
+- **`backboneBackend`** is where the speech's backbone runs: `"auto"` (the default) is `"wasm"`, the paths above;
+  `"webgpu"`, an opt-in that nothing makes the automatic choice, runs it on the engine worker's own WebGPU device. It
+  needs the codec outside the engine's worker: with `codecBackend: "webgpu"` the GPU codec is that, and otherwise a
+  load starts at least one codec worker on the CPU (an absent `codecWorkers` is the automatic count of a load on one
+  thread, raised to 1 where it would be none). `codecWorkers: 0` without the GPU codec is refused (`request`) with
+  `backboneBackend "webgpu" with codecWorkers 0 needs codecBackend "webgpu"`, and a `threads` above 1 with
+  `backboneBackend "webgpu" with threads above 1`; an absent `threads` is one thread, on a cross-origin isolated page
+  too (`doctor().threads.reason` says so), and an explicit `threads: 1` is allowed. Sampled speech may differ from the
+  wasm backbone's for the same seed. Greedy frames (`temperature: 0`) were the wasm backbone's on every speech tested
+  (the small test model's, and one sentence of the real model), which is not a claim for every text. Each backbone
+  call's logits are held to two bounds against the wasm backbone's: one derived from the arithmetic, and one observed
+  on software adapters at the desk and fixed with headroom (on the real model the observed one is the tighter, and
+  the check that means something there). A load never fails
+  because the GPU backbone was asked for: when the browser has no adapter, the adapter's limits are under what the
+  backbone needs, the device does not start within 120 s, the checkpoint has more than one weight file (the GPU
+  backbone takes one), or the codec ends up inside the engine's worker, the same load runs the wasm backbone; when the weights do not reach the device the
+  load runs once more as the same load without `backboneBackend` would (its codec plan and threads, the wasm
+  backbone), and when that run's codec workers all end or the model does not fit beside them it runs once more
+  without codec workers, as such a load would. A load with the GPU backbone that runs again for its codec runs the
+  wasm backbone on one thread, and `doctor().threads.reason` keeps the GPU backbone's one-thread sentence.
+  `doctor().backbone` (`SpeechBackboneReport`) is `backend` (`"wasm"` or `"webgpu"`), `asked` (the option as given,
+  `"auto"` when absent), `reason` (why not on the GPU when it was asked, else `null`) and on the GPU the `adapter`.
+  A device lost during a speech, or a step that returns nothing in 120 s, ends the speech and the engine with
+  `backend`; one lost between speeches is reopened once at the next speech. Only software adapters have run it
+  (SwiftShader in headless Chromium, and a software Vulkan adapter outside the browser); no real GPU has. On a
+  software adapter (SwiftShader) a speech of the real model with the GPU backbone beside the GPU codec ended with the
+  browser's GPU process crashing (`backend`, the device lost), and its cause is not established; the GPU backbone
+  with codec workers on the CPU finished there. No speed is
+  claimed.
 - **`checkSpeech`** answers before any weight byte: the download a load makes (the weights and the codec file,
   `bytes`), the memory it needs (`memory`; on threads the two memories' sum), the context and the clamp, the
   threads it would run on (`threads`), the speech module's own memory (`heapMemory`) and the shared one
@@ -351,7 +389,11 @@ interface AudioChunk {
   worker's memory (`codecMemory`; each codec worker has its own, beside `memory`, not counted in it), where the codec
   would run (`codecBackend`, `"webgpu"` when it was asked and the page has a usable WebGPU adapter), why not on the GPU
   when it was asked (`codecBackendReason`) and the bytes the GPU codec creates on the device (`codecDeviceMemory`, 0
-  when it would not run there; 507,798,740 B for the published codec, its weights and both window programs' buffers), or the refusal by kind.
+  when it would not run there; 507,798,740 B for the published codec, its weights and both window programs' buffers),
+  where the backbone would run (`backboneBackend`, `"webgpu"` when it was asked, the page has a usable WebGPU adapter,
+  the codec would be outside the engine's worker and the module has a program for the backbone), why not on the GPU
+  when it was asked (`backboneBackendReason`) and the bytes the GPU backbone creates on the device
+  (`backboneDeviceMemory`, `null` when it would not run there; the check opens no device), or the refusal by kind.
 - **`speak`** yields `AudioChunk`s in `index` order from 0, each mono samples at the codec's `sampleRate`; the
   last is `done` with `finishReason` `stop` (the model's stop) or `max_frames`. The pieces concatenated are one
   whole decode of the frames. The knobs are the caldrix CLI's, with its defaults and ranges; `seed` is reported
@@ -376,7 +418,8 @@ interface AudioChunk {
   `used` is 0 with `"the GPU codec decodes the speech in their place"`. `codec` names the codec file and its pin,
   where the pieces are decoded (`backend`, `"wasm"` or `"webgpu"`), the `codecBackend` asked (`asked`), why the
   codec is not on the GPU when `"webgpu"` was asked (`reason`: `"this browser has no WebGPU"` or `"the GPU codec
-  could not be started: …"`, else `null`) and on the GPU the `adapter` (`webgpu (<adapter>)`).
+  could not be started: …"`, else `null`) and on the GPU the `adapter` (`webgpu (<adapter>)`). `backbone` is
+  `SpeechBackboneReport` (see `backboneBackend`).
 - **`toWav`** writes the pieces as a 16-bit PCM mono WAV file at their sample rate, converting each sample as the
   caldrix CLI's writer does, byte for byte; no samples, a sample that is not finite, or pieces of two sample rates
   are refused (`request`).
