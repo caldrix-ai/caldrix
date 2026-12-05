@@ -20,9 +20,9 @@ from a dense checkpoint at the f32 plan, an MLX one or a GGUF file in the kinds 
 ([What the import refuses](#what-the-import-refuses)). Gemma 4 E2B (`Gemma4ForConditionalGeneration`, as text
 only, and `Gemma4ForCausalLM`) runs on the `cpu` lane alone, at the f32 plan, from a dense checkpoint or kept
 compressed from the MLX checkpoint `JANGQ-AI/gemma-4-E2B-it-qat-JANG_4M`
-([What the import refuses](#what-the-import-refuses)). GPT-2 (`GPT2LMHeadModel`) runs on the `cpu` lane and in the
-browser on both tiers, at the f32 plan and for completion only ([What the import refuses](#what-the-import-refuses)).
-Phi-3 (`Phi3ForCausalLM`) runs on the `cpu` lane, from a dense checkpoint with no rope scaling
+([What the import refuses](#what-the-import-refuses)). GPT-2 (`GPT2LMHeadModel`) runs on the `cpu` and `metal` lanes and
+in the browser on both tiers, at the f32 plan and for completion only ([What the import refuses](#what-the-import-refuses)).
+Phi-3 (`Phi3ForCausalLM`) runs on the `cpu` and `metal` lanes, from a dense checkpoint with no rope scaling
 ([What the import refuses](#what-the-import-refuses)).
 FLUX.2 klein 4B, an image pipeline, makes images
 from a prompt on the `cpu` and `metal` lanes ([Image pipelines](#image-pipelines)).
@@ -516,27 +516,30 @@ Every other architecture is refused by name. Within those, the import refuses:
   embedding table or a layer's per-layer gate matrices (`per_layer_input_gate`, `per_layer_projection`): inferno
   reads those rows dense, as stored, on both routes, and the refusal names the tensor.
 - GPT-2 (`GPT2LMHeadModel`, such as `openai-community/gpt2` and `distilbert/distilgpt2`) anywhere but the `cpu`
-  lane and the browser's two tiers: it runs there at the f32 plan from a safetensors checkpoint stored in f32 or f16
+  and `metal` lanes and the browser's two tiers: it runs there at the f32 plan from a safetensors checkpoint stored in f32 or f16
   (f16 widened exactly), and it is a completion model (it ships no chat template, so `caldrix run` completes the
   prompt and `caldrix serve`'s chat route refuses it). Its context is capped at its `n_positions` (1024 for
   `openai-community/gpt2`), which is also its default context; a prompt plus `--max-tokens` past it is refused
   by name, never slid or cut. A desk reading and not a hardware run: on `openai-community/gpt2` the `cpu` lane gave
   transformers' 16 greedy tokens at f32 on two prompts, and the browser gave the same 16 on the WebAssembly tier and
-  on the WebGPU tier on software adapters only (no GPU has run it in a browser). `--backend metal` is admitted
-  for it, built and not yet run on a Mac, and `--backend auto` never picks it. The `hip` and `nvidia` lanes,
-  `--dtype bf16`, a bf16 checkpoint, a GPT-2 GGUF file, and converting or quantizing it to a GGUF file are
-  refused by name.
-- Phi-3 (`Phi3ForCausalLM`, such as `microsoft/Phi-3-mini-4k-instruct`) anywhere but the `cpu` lane, or in a
-  shape other than the one admitted: a dense safetensors checkpoint with no rope scaling (`default` only), a
+  on the WebGPU tier on software adapters, and on one real GPU in a browser (an Apple M1 Max, completion only). On
+  the `metal` lane it has run
+  on one Apple M1 Max: `openai-community/gpt2` and `distilbert/distilgpt2` each gave the reference's 16 greedy
+  tokens at f32 through `caldrix run`, and `--backend auto` picks the
+  `metal` lane for it on a Mac. The `hip` and `nvidia` lanes, `--dtype bf16`, a bf16 checkpoint, a GPT-2 GGUF
+  file, and converting or quantizing it to a GGUF file are refused by name.
+- Phi-3 (`Phi3ForCausalLM`, such as `microsoft/Phi-3-mini-4k-instruct`) anywhere but the `cpu` and `metal`
+  lanes, or in a shape other than the one admitted: a dense safetensors checkpoint with no rope scaling (`default` only), a
   `partial_rotary_factor` of 1, `hidden_act` `silu` and no `attention_bias` or `mlp_bias`. That shape covers
   Phi-3-mini-4k, which has run, and Phi-3-medium-4k and phi-4, which are admitted by it and have not run. Its
   `sliding_window` (2047 on the mini) is lowered on the `cpu` lane, so a context past it runs. A
   desk reading and not a hardware run: on `microsoft/Phi-3-mini-4k-instruct` the `cpu` lane gave transformers'
   16 greedy tokens at f32 on one chat prompt and on one prompt of 2040 tokens whose steps cross the window, and
   `caldrix run` and one `caldrix serve` request gave the same tokens up to the model's end-of-turn token.
-  `--backend metal` is admitted for it, built and not yet run on a Mac, and `--backend auto` never picks it. The
-  `hip` and `nvidia` lanes, the browser, `longrope` (and its `su` and `yarn` spellings, as Phi-3-mini-128k,
-  Phi-3.5-mini and Phi-4-mini set), a `partial_rotary_factor` other than 1, the biases, an activation other
+  On the `metal` lane it has run once, on one Apple M1 Max: `microsoft/Phi-3-mini-4k-instruct` gave the
+  reference's 16 greedy tokens at f32 through `caldrix run` (`--dtype bf16` has not run there), and
+  `--backend auto` picks the `metal` lane for it on a Mac. The `hip` and `nvidia` lanes, the browser,
+  `longrope` (and its `su` and `yarn` spellings, as Phi-3-mini-128k, Phi-3.5-mini and Phi-4-mini set), a `partial_rotary_factor` other than 1, the biases, an activation other
   than `silu`, a quantized Phi-3 checkpoint, `--weight-budget`, a Phi-3 GGUF file, and converting or quantizing
   it to a GGUF file are refused by name.
 - a top-level `partial_rotary_factor` other than 1 in `config.json`: refused on Phi-3, and on `LlamaForCausalLM`,
