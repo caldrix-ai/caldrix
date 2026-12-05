@@ -9,7 +9,8 @@ only) in safetensors, bf16, f32 or f16, and SmolVLM's vision-language architectu
 `--dtype f32`; quantized safetensors checkpoints are admitted in the formats
 [Quantized safetensors checkpoints](#quantized-safetensors-checkpoints) names. Qwen3.5 runs on the `cpu`,
 `hip` and `metal` lanes, and on the `nvidia` lane by `--backend nvidia` only ([Aliases](#aliases)); `inferno serve` also serves it on `--backend host`, its off-hardware test
-stand-in, which makes no hardware claim. A JANG conversion of Qwen3.5 dense runs on the `cpu` lane alone
+stand-in, which makes no hardware claim. A JANG conversion of Qwen3.5 dense runs on the `cpu` lane alone, and so
+does an MLX checkpoint of Qwen3.5 with a mixture of experts, kept compressed only
 ([Quantized safetensors checkpoints](#quantized-safetensors-checkpoints)). Quantized Ollama tags (Q4_K_M and
 Q8_0) run on the `metal` lane and, at the desk, on the `cpu` lane (`x86-64-v3`); on the `hip` lane five
 tags were token-exact in f32 on one MI300X ([Ollama tags](#ollama-tags)). Mistral is accepted
@@ -172,8 +173,11 @@ Quantized safetensors checkpoints are covered in
   has. Affine 6-bit group 64 with f16 scales joined them on the Qwen3.5 checkpoint
   `JANGQ-AI/Qwen3.5-4B-JANG_4S` (32 of its modules; the rest, its embedding among them, are 4-bit); it too is
   admitted for every model the `cpu` lane's MLX rule covers, though only Qwen3.5's linear layers have run it,
-  and no MLX embedding in it has. Some MLX checkpoints with a mixture of experts are refused before any
-  download; the `model support` block names which.
+  and no MLX embedding in it has. Affine 3-, 4-, 5- and 8-bit group 128 with f16 scales joined them on the Qwen3.5
+  checkpoint with a mixture of experts `JANGQ-AI/Qwen3.5-35B-A3B-JANG_4K` (3-, 4- and 5-bit also as expert
+  stacks); they are admitted for every model the `cpu` lane's MLX rule covers, though only that checkpoint has run
+  them, its embedding at 4-bit alone, so the 3-, 5- and 8-bit ones have not run as an MLX embedding. Some MLX checkpoints with a
+  mixture of experts are refused before any download; the `model support` block names which.
 - A JANG conversion of Qwen3.5 (an MLX checkpoint of the dense model with `jang_config.json` beside its
   `config.json`) runs on the `cpu` lane alone; every other lane, and the browser, refuse it by name before any
   weight file is read or downloaded. Each module's bits and group are read from its tensors where
@@ -183,6 +187,21 @@ Quantized safetensors checkpoints are covered in
   of transformers' Qwen3.5 class at f32 over its dequantized weights on one prompt, and `caldrix run --backend
   cpu` and one `caldrix serve` chat request gave the same 16. Its expanded route has not run, nor has any
   other size of the family: the 9B and the others are admitted by their variants and have not run.
+- An MLX checkpoint of Qwen3.5 with a mixture of experts (`Qwen3_5MoeForConditionalGeneration` or
+  `Qwen3_5MoeForCausalLM` with a `quantization` block in its `config.json`), a JANG conversion or not (an unmarked one has not run), runs on the
+  `cpu` lane alone, as text only (its vision tower and multi-token-prediction head are dropped by name), and only
+  kept compressed: its expert stacks stay in their stored kind, and its router and shared-expert gate are held
+  dense at f32. One with a module at a variant no `cpu` record holds at its place is refused by name on the `cpu`
+  lane too, and its experts are never expanded; every other lane, and the browser, refuse it by name before any
+  weight file is read or downloaded. Beside a valid `jang_config.json` each module is read as its tensors store it,
+  as for dense Qwen3.5. A safetensors checkpoint of the class without a `quantization` block is refused as an
+  unsupported architecture. `JANGQ-AI/Qwen3.5-35B-A3B-JANG_4K` is the one recorded, a desk reading and not a
+  hardware run: kept compressed at `x86-64-v3`, the engine gave the 16 greedy tokens of the publisher's own loader
+  at f32 on one prompt, and `caldrix run --backend cpu` and one `caldrix serve` chat request gave the same 16. The
+  tokens agreed; no bound is claimed for its logits. caldrix's fit for it from a local directory's headers was
+  20.3 GiB; from the model index's row of the same repository, which records no per-layer figure, it is 36.9 GiB,
+  once the index describes the class; no Hub download through caldrix has run.
+  No other checkpoint of the class has run.
 - FP8 checkpoints and every other quantization method are refused by name, before any weight file is
   downloaded. The one exception is Raon-1-mini's mxfp8 routed experts, read in place on the `cpu` lane
   ([What the import refuses](#what-the-import-refuses)).
@@ -392,7 +411,9 @@ A gated repo needs its terms accepted on the Hub with your account, then `HF_TOK
 `Qwen3_5ForConditionalGeneration` (text only), `Idefics3ForConditionalGeneration` (the CPU lane only),
 `NemotronHForCausalLM` (below), `Raon1NanoForCausalLM` (below), `Raon1MiniForCausalLM` (below),
 `Gemma4ForConditionalGeneration` (text only, below), `Gemma4ForCausalLM` (below), `GPT2LMHeadModel` (below), `Phi3ForCausalLM` (below) and `OPTForCausalLM` (below)
-(`MistralForCausalLM` is accepted, not verified on hardware).
+(`MistralForCausalLM` is accepted, not verified on hardware), or `Qwen3_5MoeForCausalLM` or
+`Qwen3_5MoeForConditionalGeneration` (text only) in an MLX checkpoint alone
+([Quantized safetensors checkpoints](#quantized-safetensors-checkpoints)).
 Every other architecture is refused by name. Within those, the import refuses:
 
 - a `torch_dtype` other than bf16, f32 or f16, and any tensor stored as a type other than f32, f16 or bf16,
@@ -413,6 +434,9 @@ Every other architecture is refused by name. Within those, the import refuses:
   followed, is over 64 KiB, gives both or neither of its two forms' keys (`version` and `format`), holds a
   value out of its bounds, or disagrees with `config.json` or with the bits the quantized modules' tensors
   store; and, with a valid one, any lane but `cpu`;
+- for an MLX checkpoint of Qwen3.5 with a mixture of experts, a `jang_config.json` on the same terms (its
+  `architecture.has_moe`, when present, must be true), any lane but `cpu` with or without one, and on the `cpu`
+  lane a module at a variant no `cpu` record holds at its place;
 - a multi-head latent attention conversion (a `config.json` with an `mha2mla` block) other than a Qwen3's
   `uniform` selection from start point 0 and two `2-norm` conversions of a Qwen2
   (`OpenMOSS-Team/qwen2-0_5B-rope8-d_kv_16-refactor` and `OpenMOSS-Team/qwen2.5-0_5B-rope8-d_kv_32-refactor`,
