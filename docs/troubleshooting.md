@@ -120,11 +120,11 @@ Every refusal caldrix prints, with its cause and its fix. Each quoted message is
 
 > `inferno needs config.json, a supported tokenizer and *.safetensors`
 
-> `the repo has no *.safetensors; inferno reads safetensors only`
+> `the repo has no *.safetensors and no pytorch_model.bin`
 
-**Cause.** The repo lacks `config.json`, a supported tokenizer (the [models page](models.md#what-is-downloaded) lists the files) or any `*.safetensors` file. GGUF, `.bin` and other formats are not read.
+**Cause.** The repo lacks `config.json`, a supported tokenizer (the [models page](models.md#what-is-downloaded) lists the files) or its weights: any `*.safetensors` file, or else a `pytorch_model.bin` (or its index), which inferno reads only through its restricted reader. Other `.bin` files, GGUF and other formats are not read here.
 
-**Fix.** Use a repo that publishes safetensors with a tokenizer ([models.md](models.md#what-is-downloaded)).
+**Fix.** Use a repo that publishes safetensors (or `pytorch_model.bin`) with a tokenizer ([models.md](models.md#what-is-downloaded)).
 
 ### The weight files are refused
 

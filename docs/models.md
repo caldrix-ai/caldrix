@@ -24,6 +24,9 @@ compressed from the MLX checkpoint `JANGQ-AI/gemma-4-E2B-it-qat-JANG_4M`
 in the browser on both tiers, at the f32 plan and for completion only ([What the import refuses](#what-the-import-refuses)).
 Phi-3 (`Phi3ForCausalLM`) runs on the `cpu` and `metal` lanes, from a dense checkpoint with no rope scaling
 ([What the import refuses](#what-the-import-refuses)).
+OPT (`OPTForCausalLM`) runs on the `cpu` lane and in the browser on both tiers (WebGPU on software adapters only),
+at the f32 plan and for completion only, from its torch pickle weights ([Torch pickle weights](#torch-pickle-weights),
+[What the import refuses](#what-the-import-refuses)).
 FLUX.2 klein 4B, an image pipeline, makes images
 from a prompt on the `cpu` and `metal` lanes ([Image pipelines](#image-pipelines)).
 
@@ -280,8 +283,8 @@ caldrix run Qwen/Qwen3-0.6B@main -p "What is the capital of France?"
 ```
 
 The revision is resolved to its commit first, and every file is fetched at that commit. A directory
-holding `config.json`, a supported tokenizer (listed below) and `*.safetensors` is used as
-it is, with nothing downloaded.
+holding `config.json`, a supported tokenizer (listed below) and `*.safetensors` (or, with no
+`*.safetensors`, `pytorch_model.bin`) is used as it is, with nothing downloaded.
 
 ## What is downloaded
 
@@ -308,11 +311,13 @@ From the top level of the repo, at the resolved commit:
   `*.safetensors` file. Any other `.safetensors` file in the repo is not downloaded and not named. When a
   local directory or an already-downloaded copy holds `.safetensors` files the rule leaves out, or the repo
   ships an adapter beside a model, `caldrix` prints a note naming the files it does not read:
-  `caldrix: reads model.safetensors (as transformers loads it); not read: …`.
+  `caldrix: reads model.safetensors (as transformers loads it); not read: …`. A repo with no `.safetensors`
+  weight file at all gets its torch pickle instead: `pytorch_model.bin`, or the files
+  `pytorch_model.bin.index.json` names ([Torch pickle weights](#torch-pickle-weights)).
 
 A repo without `config.json`, a supported tokenizer (`tokenizer.json`, a SentencePiece `tokenizer.model`, or both `vocab.json` and `merges.txt`) or any
-`*.safetensors` file is refused; `.bin` and other
-weight formats are not supported. A repo that holds GGUF files and no `*.safetensors` is refused with the
+`*.safetensors` file (or, with none, a `pytorch_model.bin` or its index) is refused; other `.bin`
+files and other weight formats are not read. A repo that holds GGUF files and no `*.safetensors` is refused with the
 way to choose one, `owner/name:<quant>`, and every file it could be
 ([GGUF files of a Hugging Face repo](#gguf-files-of-a-hugging-face-repo)). Before downloading, `caldrix` prints the number of files and their total
 size, then each file. Files already in the cache are kept, so an interrupted download resumes at the
@@ -326,8 +331,33 @@ as an adapter over that base. If they differ, the shipped model is run and the a
 as not read. If the two cannot be compared, the shipped model is run with a note saying why.
 In the browser, caldrix.js makes the same comparison from the two repos' file listings, fetching no weight bytes for it: when every weight file it would read is the base's, unchanged, the load is refused naming both repos; otherwise the model runs and `doctor().notRead` names the adapter files it does not read, ending with why the base could not be compared when it could not.
 
-Downloads are not checked against a content digest: integrity rests on TLS and on the import's
-validation of every file.
+On the command line, a torch pickle weight file is checked against the SHA-256 the Hub lists for it
+before it is read, and a pickle the Hub lists without one is refused before it is downloaded. Other downloads are not checked
+against a content digest: their integrity rests on TLS and on the import's validation of every file.
+
+## Torch pickle weights
+
+Some repos, such as `facebook/opt-125m`, publish their weights only as a torch pickle (`pytorch_model.bin`,
+or shards named by `pytorch_model.bin.index.json`). A pickle is a program for Python's unpickler, so Inferno
+never runs one: it reads the file with its own restricted reader, which knows a short fixed list of
+instructions and names, runs nothing the file names, bounds every size, and refuses anything else by name.
+That works for every architecture the import accepts on the command line and the server. In the browser
+(both tiers) a pickle loads as it lies: an adapter over a pickle-only base and a pickle whose config declares a
+quantization are refused by name (`a torch pickle checkpoint loads as it lies: with no adapter, no quantization
+and no Jlama Q4 weights`), and so is a vision model's pickle (`a vision model's torch pickle weights are not read
+in the browser`); issue #1892 tracks the gap. Each load that reads a pickle says so once (`read
+pytorch_model.bin with inferno's restricted pickle reader (nothing in a pickle is run)`). In the browser the reader is a separate module, fetched only for such
+a load.
+
+- A repo with any `.safetensors` weight file is always read from it: its `.bin` files are never downloaded.
+- Only `pytorch_model.bin` and the shards its index names are read. `adapter_model.bin` (an adapter's
+  pickle) and `diffusion_pytorch_model.bin` are refused by name; `training_args.bin`, `.pt`, `.pth` and
+  `.ckpt` files are never opened. A safetensors adapter over a pickle-only base loads on the command line
+  and the server, not in the browser.
+- The file must be the zip form current torch versions write, its entries stored uncompressed; the older
+  stream form is refused. A file saved from a module's own `state_dict()` with its metadata is refused.
+- Converting or quantizing a pickle-only model to a GGUF file is refused by name.
+
 
 ## The cache
 
@@ -361,7 +391,7 @@ A gated repo needs its terms accepted on the Hub with your account, then `HF_TOK
 `Qwen2ForCausalLM`, `Qwen3ForCausalLM`, `Qwen3MoeForCausalLM`, `Qwen3_5ForCausalLM`,
 `Qwen3_5ForConditionalGeneration` (text only), `Idefics3ForConditionalGeneration` (the CPU lane only),
 `NemotronHForCausalLM` (below), `Raon1NanoForCausalLM` (below), `Raon1MiniForCausalLM` (below),
-`Gemma4ForConditionalGeneration` (text only, below), `Gemma4ForCausalLM` (below), `GPT2LMHeadModel` (below) and `Phi3ForCausalLM` (below)
+`Gemma4ForConditionalGeneration` (text only, below), `Gemma4ForCausalLM` (below), `GPT2LMHeadModel` (below), `Phi3ForCausalLM` (below) and `OPTForCausalLM` (below)
 (`MistralForCausalLM` is accepted, not verified on hardware).
 Every other architecture is refused by name. Within those, the import refuses:
 
@@ -542,6 +572,18 @@ Every other architecture is refused by name. Within those, the import refuses:
   `longrope` (and its `su` and `yarn` spellings, as Phi-3-mini-128k, Phi-3.5-mini and Phi-4-mini set), a `partial_rotary_factor` other than 1, the biases, an activation other
   than `silu`, a quantized Phi-3 checkpoint, `--weight-budget`, a Phi-3 GGUF file, and converting or quantizing
   it to a GGUF file are refused by name.
+- OPT (`OPTForCausalLM`, such as `facebook/opt-125m` and `facebook/opt-350m`) anywhere but the `cpu` and
+  `metal` lanes and the browser's two tiers: it runs on the `cpu` lane and in the browser at the f32 plan from its torch pickle (its f16 weights widened
+  exactly), and it is a completion model (it ships no chat template). Every prompt starts with `</s>`, added
+  once. Its context is capped at its `max_position_embeddings` (2048); a prompt plus `--max-tokens` past it is
+  refused by name, never slid or cut. A desk reading and not a hardware run: on `facebook/opt-125m` and
+  `facebook/opt-350m` the `cpu` lane gave transformers' 16 greedy tokens at f32 on one prompt, `caldrix run`
+  and one `caldrix serve` request on `facebook/opt-125m` gave the same 16, and the browser gave the same 16 on
+  the WebAssembly tier and on the WebGPU tier on software adapters only. `--backend metal` is admitted for it,
+  built and not yet run on a Mac, and `--backend auto` never picks it. The `hip` and `nvidia` lanes,
+  `--dtype bf16`, a bf16 checkpoint, speculative decoding, an OPT GGUF file, converting or quantizing it to a
+  GGUF file, and a `config.json` key outside the set OPT's config admits (such as `tie_word_embeddings`, which
+  a config saved again by transformers carries) are refused by name.
 - a top-level `partial_rotary_factor` other than 1 in `config.json`: refused on Phi-3, and on `LlamaForCausalLM`,
   `MistralForCausalLM`, `Qwen2ForCausalLM`, `Qwen3ForCausalLM` and `Qwen3MoeForCausalLM` under a `linear`,
   `dynamic`, `yarn` or `llama3` rope scaling (where it would rotate only part of each head); under the default
