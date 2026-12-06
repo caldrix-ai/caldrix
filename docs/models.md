@@ -23,8 +23,9 @@ only, and `Gemma4ForCausalLM`) runs on the `cpu` lane alone, at the f32 plan, fr
 compressed from the MLX checkpoint `JANGQ-AI/gemma-4-E2B-it-qat-JANG_4M`
 ([What the import refuses](#what-the-import-refuses)). GPT-2 (`GPT2LMHeadModel`) runs on the `cpu` and `metal` lanes and
 in the browser on both tiers, at the f32 plan and for completion only ([What the import refuses](#what-the-import-refuses)).
-Phi-3 (`Phi3ForCausalLM`) runs on the `cpu` and `metal` lanes, from a dense checkpoint with no rope scaling
-([What the import refuses](#what-the-import-refuses)).
+Phi-3 (`Phi3ForCausalLM`) runs on the `cpu` and `metal` lanes, from a dense checkpoint with no rope scaling;
+Phi-3-mini-128k, Phi-3.5-mini and Phi-4-mini, which set `longrope`, run on the `cpu` lane alone, each up to 4,096
+tokens ([What the import refuses](#what-the-import-refuses)).
 OPT (`OPTForCausalLM`) runs on the `cpu` lane and in the browser on both tiers (WebGPU on software adapters only),
 at the f32 plan and for completion only, from its torch pickle weights ([Torch pickle weights](#torch-pickle-weights),
 [What the import refuses](#what-the-import-refuses)).
@@ -583,8 +584,10 @@ Every other architecture is refused by name. Within those, the import refuses:
   `metal` lane for it on a Mac. The `hip` and `nvidia` lanes, `--dtype bf16`, a bf16 checkpoint, a GPT-2 GGUF
   file, and converting or quantizing it to a GGUF file are refused by name.
 - Phi-3 (`Phi3ForCausalLM`, such as `microsoft/Phi-3-mini-4k-instruct`) anywhere but the `cpu` and `metal`
-  lanes, or in a shape other than the one admitted: a dense safetensors checkpoint with no rope scaling (`default` only), a
-  `partial_rotary_factor` of 1, `hidden_act` `silu` and no `attention_bias` or `mlp_bias`. That shape covers
+  lanes, or in a shape other than the ones admitted: a dense safetensors checkpoint with `hidden_act` `silu` and
+  no `attention_bias` or `mlp_bias`, no rope scaling (`default` only) or `longrope` (below), and a
+  `partial_rotary_factor` in (0, 1] that rotates a whole even number of each head's columns (a partial rotation
+  at the default rope has not run). The default-rope shape with every column rotated covers
   Phi-3-mini-4k, which has run, and Phi-3-medium-4k and phi-4, which are admitted by it and have not run. Its
   `sliding_window` (2047 on the mini) is lowered on the `cpu` lane, so a context past it runs. A
   desk reading and not a hardware run: on `microsoft/Phi-3-mini-4k-instruct` the `cpu` lane gave transformers'
@@ -592,10 +595,24 @@ Every other architecture is refused by name. Within those, the import refuses:
   `caldrix run` and one `caldrix serve` request gave the same tokens up to the model's end-of-turn token.
   On the `metal` lane it has run once, on one Apple M1 Max: `microsoft/Phi-3-mini-4k-instruct` gave the
   reference's 16 greedy tokens at f32 through `caldrix run` (`--dtype bf16` has not run there), and
-  `--backend auto` picks the `metal` lane for it on a Mac. The `hip` and `nvidia` lanes, the browser,
-  `longrope` (and its `su` and `yarn` spellings, as Phi-3-mini-128k, Phi-3.5-mini and Phi-4-mini set), a `partial_rotary_factor` other than 1, the biases, an activation other
-  than `silu`, a quantized Phi-3 checkpoint, `--weight-budget`, a Phi-3 GGUF file, and converting or quantizing
-  it to a GGUF file are refused by name.
+  `--backend auto` picks the `metal` lane for it on a Mac.
+  With `longrope` (and its `su` and `yarn` spellings) Phi-3 runs on the `cpu` lane alone, capped at its
+  `original_max_position_embeddings`: `microsoft/Phi-3-mini-128k-instruct` up to 4,096 tokens,
+  `microsoft/Phi-3.5-mini-instruct` up to 4,096 tokens and `microsoft/Phi-4-mini-instruct` up to 4,096 tokens
+  (Phi-4-mini also rotates only the first 96 of each head's 128 columns, its `partial_rotary_factor` 0.75). Past
+  4,096 tokens these models switch to their long rope factors, which inferno does not implement, so the 128k
+  context they declare is not offered: a context past the cap, or a prompt plus `--max-tokens` past it, is
+  refused by name, never slid or cut. A desk reading and not a hardware run: on each of the three the `cpu` lane
+  gave transformers' 16 greedy tokens at f32 on one chat prompt, and on Phi-3.5-mini on one prompt of 4,080
+  tokens whose steps fill the 4,096 positions; `caldrix run` at f32 gave the same tokens (on Phi-4-mini up to the
+  model's end-of-turn token), and so did one `caldrix serve` request on Phi-4-mini. `--backend metal` is admitted
+  for them, built and not yet run on a Mac, and `--backend auto` never picks it; `--dtype bf16` has not run.
+  The `hip` and `nvidia` lanes, the browser (the refusal names the weights' size against each tier), a
+  `partial_rotary_factor` whose rotated width is not a whole even number of columns, a rope scaling other than
+  `default` and `longrope`, the biases, an activation other than `silu`, a quantized Phi-3 checkpoint,
+  `--weight-budget`, a Phi-3 GGUF file, and converting or quantizing it to a GGUF file are refused by name.
+  `inferno serve --backend host` (its off-hardware test stand-in) refuses every Phi-3 by name; `caldrix` does not
+  expose `--backend host` at all and refuses the flag itself.
 - OPT (`OPTForCausalLM`, such as `facebook/opt-125m` and `facebook/opt-350m`) anywhere but the `cpu` and
   `metal` lanes and the browser's two tiers: it runs on the `cpu` lane and in the browser at the f32 plan from its torch pickle (its f16 weights widened
   exactly), and it is a completion model (it ships no chat template). Every prompt starts with `</s>`, added
@@ -608,7 +625,8 @@ Every other architecture is refused by name. Within those, the import refuses:
   `--dtype bf16`, a bf16 checkpoint, speculative decoding, an OPT GGUF file, converting or quantizing it to a
   GGUF file, and a `config.json` key outside the set OPT's config admits (such as `tie_word_embeddings`, which
   a config saved again by transformers carries) are refused by name.
-- a top-level `partial_rotary_factor` other than 1 in `config.json`: refused on Phi-3, and on `LlamaForCausalLM`,
+- a top-level `partial_rotary_factor` other than 1 in `config.json`: admitted on Phi-3 in (0, 1] when it rotates a
+  whole even number of columns (above), and refused on `LlamaForCausalLM`,
   `MistralForCausalLM`, `Qwen2ForCausalLM`, `Qwen3ForCausalLM` and `Qwen3MoeForCausalLM` under a `linear`,
   `dynamic`, `yarn` or `llama3` rope scaling (where it would rotate only part of each head); under the default
   rope those classes ignore it, as transformers does.
