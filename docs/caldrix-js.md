@@ -43,6 +43,7 @@ package's declarations have them:
 ```ts
 class Caldrix {
   static load(model: string, opts?: LoadOptions): Promise<Engine>;
+  static prepare(opts?: PrepareOptions): Promise<PreparedEngine>;
   static check(model: string, opts?: CheckOptions): Promise<CheckResult>;
   static fit(facts: QuantFacts, opts?: FitOptions): Promise<FitResult>;
   static loadSpeech(model: string, opts?: SpeechLoadOptions): Promise<SpeechEngine>;
@@ -443,7 +444,8 @@ decode.
 interface LoadOptions {
   backend?: "auto" | "webgpu" | "wasm" | "webgl";
   offline?: boolean;
-  onProgress?: (p: { file: string; loaded: number; total: number | null; repo: string; revision: string; provenance?: string }) => void;
+  onProgress?: (p: Progress) => void;
+  onStep?: (step: "engine" | "model") => void;
   hubBaseUrl?: string;
   file?: string;
   dtype?: "f32" | "bf16";
@@ -468,8 +470,19 @@ interface LoadOptions {
   range when it lies past the header), then verifies the whole file against the
   alias's pinned sha256 before parsing it. Both tiers have their kernels; on the WebGPU tier the weights
   stay in their blocks and `doctor().storage` is `"blocks"`. What has run with them is under "What has run, and where" below.
-- **`onProgress`**: called with each model file's progress: the file, the bytes loaded and the total
-  (`null` when the size is not known), `repo` and `revision` (the repo and commit it is fetched from: for an adapter, its own or its base's) and, once the tier that serves is settled, `provenance` (the `model:` line of a densified load).
+- **`onProgress`**: called with each model file's progress, downloaded or read from this browser's cache: the
+  file, the bytes loaded and the total (`null` when the size is not known), `repo` and `revision` (the repo and
+  commit it is fetched from: for an adapter, its own or its base's), once the tier that serves is settled,
+  `provenance` (the `model:` line of a densified load), and `source`, where the event's bytes came from:
+  `"network"` (the Hub), `"cache"` (a copy in the browser's cache, read and accepted) or `"store"` (a model made
+  in this browser). A file comes from one source; a cached copy that fails its check is fetched again, and that
+  file's events start over from 0 as `"network"`. From the cache, a file the load reads whole reports once,
+  with every byte; a file it streams reports as it is read. `source` is absent only from a worker of an earlier
+  version named in `assets.worker`.
+- **`onStep`**: the load's steps, each called at most once and in order, never after the load was aborted or
+  failed: `"engine"` as the load starts readying its engine (the probe, the worker, the engine's `.wasm`; at
+  once, and briefly, when the load takes a prepared engine), then `"model"` when the engine is ready and the
+  load starts on the model. A throw from it fails the load with `request`.
 - **`dtype`**: the plan's dtype, `"f32"` or `"bf16"`.
 - **`storage`**: the WebGPU tier's weight storage. `"auto"` stores the block GEMM weights as f16 when the
   adapter has `shader-f16`; `"f32"` keeps them f32 on any adapter. `storage: "f32"` on a quantized alias
@@ -510,6 +523,33 @@ interface LoadOptions {
 - **`signal`**: cancels the load. Before the model is loaded, an abort terminates the engine's worker
   and the load rejects with `fetch`; after the load resolves the signal is ignored.
 - **`assets`**: where the package's own files come from; see [Network](#network).
+
+## Preparing the engine before the model
+
+```ts
+type PrepareOptions = Pick<LoadOptions, "backend" | "assets" | "signal">;
+interface PreparedEngine { release(): void; }
+
+interface Progress {
+  file: string;
+  loaded: number;
+  total: number | null;
+  repo: string;
+  revision: string;
+  provenance?: string;
+  source?: "cache" | "network" | "store";
+}
+```
+
+`Caldrix.prepare` readies an engine before a model is named: the same option checks, probe and tier choice
+as `load`, then the engine's worker started and its engine opened (its `.wasm` fetched and compiled), with no
+model and no request but for the package's own files. The next `load` with the same `backend` and `assets`
+takes it, its worker and its probe, whether it is ready yet or still starting; a `load` with other options
+ends it and starts its own. `check` and `fit` never take it. It is kept until a load takes it, with no
+timer; a `prepare` with the same options joins it, one with other options ends it and prepares anew.
+`release()`, or an abort of its `signal`, lets go of that call's hold, and the engine is ended once nothing
+holds it; once a load took it, both do nothing. It rejects with the error a load would give for the same
+refusal, and with `fetch` when it was aborted or ended before it was ready. Speech does not take it.
 
 ## Checking a model before loading it
 
