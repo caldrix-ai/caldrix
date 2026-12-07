@@ -291,9 +291,21 @@ These happen after the model has loaded, so they are not argument errors and do 
 
 > `is only meaningful with --backend cpu`
 
-**Cause.** `--admin` and `--admin-port` go together. `--weight-pin`, `--weight-ring`, `--weight-digest`, `--weight-codec`, `--weight-pins`, `--layout-dir` and `--expert-host-budget` apply only with `--weight-budget`; `--expert-host-budget` also only with `--backend nvidia`. `--threads` and `--cpu-isa` apply only to the `cpu` lane.
+**Cause.** `--admin` and `--admin-port` go together. `--weight-pin`, `--weight-ring`, `--weight-digest`, `--weight-pins` and `--expert-host-budget` apply only with `--weight-budget`; `--expert-host-budget` also only with `--backend nvidia`. `--threads` and `--cpu-isa` apply only to the `cpu` lane.
 
 **Fix.** Add the missing flag or drop the one that depends on it.
+
+### A flag that is no longer read
+
+> `--layout-dir is no longer read: inferno keeps no copy of a model's weights;`
+
+> `--weight-codec is no longer read: inferno keeps no copy of a model's weights;`
+
+Each message goes on to name the directory that may hold copies from earlier versions (the flag's value for `--layout-dir`, `<cache>/layout` for `--weight-codec`) and says it can be deleted.
+
+**Cause.** Earlier versions wrote a copy of a streamed model's weights to a layout directory. Streamed runs now read the model's own files and write no copy, so neither flag does anything and each is refused.
+
+**Fix.** Drop the flag. The directory the message names may hold those old copies and can be deleted. `caldrix doctor` names `<cache>/layout` and its size ([doctor.md](doctor.md#reading-the-report)); a directory you named with `--layout-dir` you delete yourself.
 
 ### Flags that exclude each other
 

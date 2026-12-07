@@ -79,9 +79,7 @@ download starts.
 | `--weight-ring N` | with `--weight-budget`: slots in the streaming ring, at least `2` | `2` |
 | `--weight-pin N` | with `--weight-budget`: at most this many layers held resident | no cap |
 | `--weight-pins spread\|prefix` | with `--weight-budget`: which layers are held resident, spread over the stack or the first ones | `spread` |
-| `--weight-digest every-fill\|at-open` | with `--weight-budget`: when a streamed segment's checksum is checked | `every-fill` |
-| `--weight-codec raw\|planes` | with `--weight-budget`: how the streamed layout file stores the weights | `planes` |
-| `--layout-dir DIR` | with `--weight-budget`: where the streamed layout file is kept | `layout` under Inferno's cache: `$INFERNO_CACHE_DIR`, else `$XDG_CACHE_HOME/inferno`, else `~/.cache/inferno` |
+| `--weight-digest every-fill\|at-open` | with `--weight-budget`: `every-fill` compares each fill of a layer, the tail or an expert, and each embedding row a token gathers, with its first fill; `at-open` compares nothing after the first | `every-fill` |
 | `--telemetry off\|host\|sampled` | how much of each request's timing is recorded for `/metrics` and `/debug/requests` | `sampled` |
 | `--device-sample-period N` | with `sampled`: device timing on one step in `N` | `8` |
 | `--device-sample-offset N` | with `sampled`: which step of each period, below the period | `4` |
@@ -99,6 +97,11 @@ download starts.
 | `--shadow-requests N` | with `--admin`: requests a candidate must match before it serves | `4` |
 | `--shadow-timeout SECONDS` | with `--admin`: how long a candidate has to match | `600` |
 | `--temperature T`, `--top-k N`, `--top-p P`, `--min-p M`, `--repetition-penalty R`, `--seed N` | the server's default sampling settings, the same knobs as [run.md](run.md#sampling); a request's own fields override them ([api.md](api.md#sampling)) | greedy (`0`, `0`, `1`, `0`, `1`, fresh entropy) |
+
+With `--weight-budget`, a streamed run reads the model's own files and keeps no copy of them; a file whose length or
+modification time changes during a run refuses the next fill. Pinned layers, the tail and experts kept by
+`--expert-host-budget` are not read again, so a change to their bytes goes unnoticed. The two flags earlier versions took for the copy are refused by name
+([troubleshooting.md](troubleshooting.md#a-flag-that-is-no-longer-read)).
 
 The kernel flags (`--batch-gemv`, `--tail`, `--prefill-attention`, `--batch-attention`, `--sampler`) are
 refused on the `metal` and `cpu` lanes. The `--admin` flags are refused on the `cpu` lane and with `--weight-budget`.

@@ -39,7 +39,7 @@ Each alias names a model Inferno has run on hardware, pinned to the revision it 
 plain-text prompt; its chat template is not exercised by any gate. `qwen3-30b-a3b` (the mixture-of-experts
 checkpoint) is verified by its token gates — eight greedy tokens of one prompt against the PyTorch reference —
 on one AMD MI300X with every expert resident, on one Apple M1 Max (64 GiB) streamed under a 56 GiB
-`--weight-budget`, and on the CPU lane (x86-64-v3) streamed under a 20 GiB budget; without a budget the
+`--weight-budget`, and on the CPU lane (x86-64-v3) streamed under a 20 GiB budget (a streamed run reads the checkpoint's own files and writes no copy of them, so it needs no disk beyond the checkpoint); without a budget the
 Metal and CPU lanes load every expert resident, which no run has exercised at this size, and `--max-batch`
 above 1 is refused for it. `decider-0.8b` (Qwen3.5, `Qwen3_5ForCausalLM`) is a decision model, not a chat
 model. It and `Qwen/Qwen3.5-0.8B-Base` are verified by their token gates — eight greedy tokens of one prompt
