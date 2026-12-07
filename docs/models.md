@@ -25,7 +25,7 @@ compressed from the MLX checkpoint `JANGQ-AI/gemma-4-E2B-it-qat-JANG_4M`
 in the browser on both tiers, at the f32 plan and for completion only ([What the import refuses](#what-the-import-refuses)).
 Phi-3 (`Phi3ForCausalLM`) runs on the `cpu` and `metal` lanes, from a dense checkpoint with no rope scaling;
 Phi-3-mini-128k, Phi-3.5-mini and Phi-4-mini, which set `longrope`, run on the `cpu` lane alone, each up to 4,096
-tokens ([What the import refuses](#what-the-import-refuses)).
+tokens; a Phi-3 GGUF file runs on the `cpu` lane too ([What the import refuses](#what-the-import-refuses)).
 OPT (`OPTForCausalLM`) runs on the `cpu` lane and in the browser on both tiers (WebGPU on software adapters only),
 at the f32 plan and for completion only, from its torch pickle weights ([Torch pickle weights](#torch-pickle-weights),
 [What the import refuses](#what-the-import-refuses)).
@@ -610,9 +610,27 @@ Every other architecture is refused by name. Within those, the import refuses:
   The `hip` and `nvidia` lanes, the browser (the refusal names the weights' size against each tier), a
   `partial_rotary_factor` whose rotated width is not a whole even number of columns, a rope scaling other than
   `default` and `longrope`, the biases, an activation other than `silu`, a quantized Phi-3 checkpoint,
-  `--weight-budget`, a Phi-3 GGUF file, and converting or quantizing it to a GGUF file are refused by name.
+  `--weight-budget`, and converting or quantizing it to a GGUF file are refused by name.
   `inferno serve --backend host` (its off-hardware test stand-in) refuses every Phi-3 by name; `caldrix` does not
   expose `--backend host` at all and refuses the flag itself.
+  A Phi-3 GGUF file (architecture `phi3`) runs on the `cpu` lane, in the kinds that lane admits, with the same rope,
+  window and longrope cap as the checkpoint. The file must state its attention window (0 for none) and, when it
+  carries the long rope factors, the two factor tables and the matching attention factor; a longrope file is capped at
+  4,096 tokens like the checkpoint. A desk reading and not a hardware run: GGUF copies of the four checkpoints above
+  (the three longrope models and `microsoft/Phi-3-mini-4k-instruct`, made with the standard GGUF converter at bf16) gave
+  transformers' 16 greedy tokens at f32 on one chat prompt, with the same logits as the checkpoint's own directory,
+  and `caldrix run` gave the same tokens (up to the end-of-turn token on Phi-4-mini and Phi-3-mini-4k). Published files
+  were read, not verified: `bartowski/Phi-3.5-mini-instruct-GGUF`'s Q4_K_M ran on the `cpu` lane through `caldrix run`
+  and gave 12 of the reference's 16 tokens (a quantized file is not the f32 reference); `unsloth/Phi-4-mini-instruct-GGUF`'s
+  Q4_K_M and BF16 files ran in the engine on given token ids only (8 and 16 of 16 agreeing), because their tokenizer is
+  refused: the publisher edited the vocabulary and it no longer matches its merges; and Microsoft's own
+  `Phi-3-mini-4k-instruct-gguf` files (fp16 and Q4) are refused by name, for stating no attention window and for a
+  vocabulary entry past the added tokens. No Phi-3 GGUF has run on the `metal` lane: `--backend metal` names it
+  explicitly (built, not run) and `--backend auto` never chooses it for one; the `hip` and `nvidia` lanes and
+  the browser refuse it by name (the `nvidia` refusal is covered by a test, not run on a GPU here). `--weight-budget`
+  is refused for a Phi-3 GGUF before anything is downloaded. One Phi-3 GGUF has been fetched from the Hub by
+  `caldrix run` (`bartowski/Phi-3.5-mini-instruct-GGUF`'s Q4_K_M, on the `cpu` lane, the same 16 tokens as from a local
+  path); no other Hub file has, and an Ollama tag of a Phi-3 GGUF is read by the same code and has not run.
 - OPT (`OPTForCausalLM`, such as `facebook/opt-125m` and `facebook/opt-350m`) anywhere but the `cpu` and
   `metal` lanes and the browser's two tiers: it runs on the `cpu` lane and in the browser at the f32 plan from its torch pickle (its f16 weights widened
   exactly), and it is a completion model (it ships no chat template). Every prompt starts with `</s>`, added
