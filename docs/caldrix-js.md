@@ -382,8 +382,11 @@ interface AudioChunk {
   workers, finished with every frame equal to the wasm backbone's; and on software adapters (SwiftShader in headless
   Chromium, and a software Vulkan adapter outside the browser). On a
   software adapter (SwiftShader) a speech of the real model with the GPU backbone beside the GPU codec ended with the
-  browser's GPU process crashing (`backend`, the device lost), and its cause is not established; the GPU backbone
-  with codec workers on the CPU finished there. No speed is
+  browser's GPU process crashing (`backend`, the device lost): the software adapter's shader work in flight
+  used up the address space the GPU process allocates from. So on an adapter the browser reports as a fallback
+  adapter (`isFallbackAdapter`, which `probe()` carries), a load asking for both runs the codec on CPU codec
+  workers, and `doctor().codec` says why; the GPU backbone with codec workers on the CPU finished there. An
+  adapter the browser does not report as one is left as asked. No speed is
   claimed.
 - **`checkSpeech`** answers before any weight byte: the download a load makes (the weights and the codec file,
   `bytes`), the memory it needs (`memory`; on threads the two memories' sum), the context and the clamp, the
