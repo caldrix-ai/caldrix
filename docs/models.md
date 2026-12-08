@@ -215,8 +215,8 @@ Quantized safetensors checkpoints are covered in
   other quantized module affine 8-bit group 64 with f16 scales, the engine gave the 16 greedy tokens of the
   publisher's own JANGTQ loader, its expert forwards replaced at f32, on one prompt, and `caldrix run --backend
   cpu` and one `caldrix serve` chat request gave the same 16. The tokens agreed; no bound is claimed for its
-  logits. caldrix's fit for it at a 2,048-token context is 13.1 GiB, above every peak the record measured; no Hub
-  download through caldrix has run, and its 4-bit sibling has not run.
+  logits. caldrix's fit for it from its safetensors headers at a 2,048-token context is 13.1 GiB, above every peak
+  the record measured; no Hub download through caldrix has run, and its 4-bit sibling has not run.
   No other checkpoint of the class has run.
 - FP8 checkpoints and every other quantization method are refused by name, before any weight file is
   downloaded. The one exception is Raon-1-mini's mxfp8 routed experts, read in place on the `cpu` lane
