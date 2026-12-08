@@ -185,13 +185,13 @@ browser names the repo first and refuses before the first weight file.
 
 > `needs jangtq_runtime.safetensors beside its weights; the file is absent`
 
-> `-bit routed experts is not one inferno runs (`
+> `a JANGTQ stack is read at 2 or 4 bits over rows a power of two`
 
 > `a value is not +1 or -1`
 
-**Cause.** A JANGTQ conversion of Qwen3.5 with a mixture of experts (its `jang_config.json` gives `weight_format` `"mxtq"`) reads its routed experts with the signs and codebooks in `jangtq_runtime.safetensors`, and that file is not beside its weights; or its routed experts are stored at a width the `cpu` lane does not run (2 bits is the one admitted, so a 4-bit one is refused); or `jangtq_runtime.safetensors` breaks one of the rules the import holds it to, and the message names the key and the rule.
+**Cause.** A JANGTQ conversion of Qwen3.5 with a mixture of experts (its `jang_config.json` gives `weight_format` `"mxtq"`) reads its routed experts with the signs and codebooks in `jangtq_runtime.safetensors`, and that file is not beside its weights; or its routed experts are stored at a width the `cpu` lane does not run (2 and 4 bits are the ones admitted); or `jangtq_runtime.safetensors` breaks one of the rules the import holds it to, and the message names the key and the rule.
 
-**Fix.** Give a directory that holds the repository's own `jangtq_runtime.safetensors` beside its weights (a download by repo id fetches it beside `jang_config.json`), or use a conversion whose routed experts are at 2 bits, with `--backend cpu`. What has run is in [models.md](models.md#quantized-safetensors-checkpoints).
+**Fix.** Give a directory that holds the repository's own `jangtq_runtime.safetensors` beside its weights (a download by repo id fetches it beside `jang_config.json`), or use a conversion whose routed experts are at 2 or 4 bits, with `--backend cpu`. What has run is in [models.md](models.md#quantized-safetensors-checkpoints).
 
 ### The download did not finish
 
