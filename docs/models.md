@@ -638,7 +638,8 @@ Every other architecture is refused by name. Within those, the import refuses:
   `inferno serve --backend host` (its off-hardware test stand-in) refuses every Phi-3 by name; `caldrix` does not
   expose `--backend host` at all and refuses the flag itself.
   A Phi-3 GGUF file (architecture `phi3`) runs on the `cpu` lane, in the kinds that lane admits, with the same rope,
-  window and longrope cap as the checkpoint. The file must state its attention window (0 for none) and, when it
+  window and longrope cap as the checkpoint. The file must state its attention window (0 for none), except for
+  Microsoft's two files below, and, when it
   carries the long rope factors, the two factor tables and the matching attention factor; a longrope file is capped at
   4,096 tokens like the checkpoint. A desk reading and not a hardware run: GGUF copies of the four checkpoints above
   (the three longrope models and `microsoft/Phi-3-mini-4k-instruct`, made with the standard GGUF converter at bf16) gave
@@ -647,9 +648,19 @@ Every other architecture is refused by name. Within those, the import refuses:
   were read, not verified: `bartowski/Phi-3.5-mini-instruct-GGUF`'s Q4_K_M ran on the `cpu` lane through `caldrix run`
   and gave 12 of the reference's 16 tokens (a quantized file is not the f32 reference); `unsloth/Phi-4-mini-instruct-GGUF`'s
   Q4_K_M and BF16 files ran in the engine on given token ids only (8 and 16 of 16 agreeing), because their tokenizer is
-  refused: the publisher edited the vocabulary and it no longer matches its merges; and Microsoft's own
-  `Phi-3-mini-4k-instruct-gguf` files (fp16 and Q4) are refused by name, for stating no attention window and for a
-  vocabulary entry past the added tokens. No Phi-3 GGUF has run on the `metal` lane: `--backend metal` names it
+  refused: the publisher edited the vocabulary and it no longer matches its merges. Microsoft's own
+  `Phi-3-mini-4k-instruct-gguf` files (fp16 and Q4) state no attention window, so `inferno` takes the window, 2,047,
+  from a table in its code that names those two files by the SHA-256 of their bytes, and from no other file; a
+  local file of the size of one of them is read whole to check it, and a Hub download is held to the Hub's hash for it.
+  They ran on the `cpu` lane from the Hub and from a local path, also a desk reading and not a hardware run. Against
+  transformers at f32 on a checkpoint revision holding the weights the files were converted from, with the tokenizer
+  Microsoft corrected after the upload, the fp16 file's tokenizer matched token for token and its 16 greedy tokens matched on the chat prompt and on a prompt of 2,040
+  token ids whose 16 steps cross the 2,047-position window. The Q4 file is a reading only: its tokenizer matched, and 12
+  of its 16 tokens agreed with that reference (first difference at the 13th of 16 tokens). Past 2,047 tokens the output differs from
+  llama.cpp's on purpose: `inferno` applies the window and llama.cpp attends to everything (read, not run). Not shown:
+  Metal, the browser, AMD or NVIDIA (refused), a run of the committed test task on the fp16 file (its gates ran by
+  hand, as the desk record quotes), the sections of the tokenizer.json file, and any speed; the verification files have the
+  record. No Phi-3 GGUF has run on the `metal` lane: `--backend metal` names it
   explicitly (built, not run) and `--backend auto` never chooses it for one; the `hip` and `nvidia` lanes and
   the browser refuse it by name (the `nvidia` refusal is covered by a test, not run on a GPU here). `--weight-budget`
   is refused for a Phi-3 GGUF before anything is downloaded. One Phi-3 GGUF has been fetched from the Hub by
