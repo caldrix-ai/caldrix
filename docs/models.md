@@ -177,7 +177,10 @@ Quantized safetensors checkpoints are covered in
   and no MLX embedding in it has. Affine 3-, 4-, 5- and 8-bit group 128 with f16 scales joined them on the Qwen3.5
   checkpoint with a mixture of experts `JANGQ-AI/Qwen3.5-35B-A3B-JANG_4K` (3-, 4- and 5-bit also as expert
   stacks); they are admitted for every model the `cpu` lane's MLX rule covers, though only that checkpoint has run
-  them, its embedding at 4-bit alone, so the 3-, 5- and 8-bit ones have not run as an MLX embedding. Some MLX checkpoints with a
+  them, its embedding at 4-bit alone, so the 3-, 5- and 8-bit ones have not run as an MLX embedding. Affine 8-bit
+  group 64 with f16 scales joined them on the JANGTQ conversion `JANGQ-AI/Qwen3.6-35B-A3B-JANGTQ` (its linear
+  layers, its head and its embedding); it is admitted for every model the `cpu` lane's MLX rule covers, though only
+  that checkpoint of Qwen3.5 with a mixture of experts has run it. Some MLX checkpoints with a
   mixture of experts are refused before any download; the `model support` block names which.
 - A JANG conversion of Qwen3.5 (an MLX checkpoint of the dense model with `jang_config.json` beside its
   `config.json`) runs on the `cpu` lane alone; every other lane, and the browser, refuse it by name before any
@@ -202,6 +205,18 @@ Quantized safetensors checkpoints are covered in
   tokens agreed; no bound is claimed for its logits. caldrix's fit for it from a local directory's headers was
   20.3 GiB; from the model index's row of the same repository, which records no per-layer figure, it is 36.9 GiB,
   once the index describes the class; no Hub download through caldrix has run.
+  A JANGTQ conversion of the class (its `jang_config.json` with `weight_format` `"mxtq"`) stores its routed experts
+  as packed codebook indices, read with the signs and codebooks of the `jangtq_runtime.safetensors` beside its
+  weights: the file is required, and without it the checkpoint is refused by name (a download fetches it beside the
+  marker). The model index does not list a JANGTQ checkpoint as runnable yet. Routed experts at 2 bits are
+  admitted alone; any other width, 4 bits among them, is refused by name. A line at load says the routed experts'
+  width and the seed their signs were read at. `JANGQ-AI/Qwen3.6-35B-A3B-JANGTQ` is the one recorded, a desk
+  reading and not a hardware run: kept compressed at `x86-64-v3`, its routed experts JANGTQ at 2 bits and every
+  other quantized module affine 8-bit group 64 with f16 scales, the engine gave the 16 greedy tokens of the
+  publisher's own JANGTQ loader, its expert forwards replaced at f32, on one prompt, and `caldrix run --backend
+  cpu` and one `caldrix serve` chat request gave the same 16. The tokens agreed; no bound is claimed for its
+  logits. caldrix's fit for it at a 2,048-token context is 13.1 GiB, above every peak the record measured; no Hub
+  download through caldrix has run, and its 4-bit sibling has not run.
   No other checkpoint of the class has run.
 - FP8 checkpoints and every other quantization method are refused by name, before any weight file is
   downloaded. The one exception is Raon-1-mini's mxfp8 routed experts, read in place on the `cpu` lane
@@ -438,6 +453,12 @@ Every other architecture is refused by name. Within those, the import refuses:
 - for an MLX checkpoint of Qwen3.5 with a mixture of experts, a `jang_config.json` on the same terms (its
   `architecture.has_moe`, when present, must be true), any lane but `cpu` with or without one, and on the `cpu`
   lane a module at a variant no `cpu` record holds at its place;
+- for a JANGTQ conversion of it (`weight_format` `"mxtq"`), a `jang_config.json` whose seed, bits or group size
+  disagree with `config.json`, or that gives a width per projection; no `jangtq_runtime.safetensors`
+  beside its weights, or one that is not a regular file once links are followed, is over 64 KiB, lacks a signs or
+  codebook key its stacks need, stores one other than F32 or at another shape, or holds a sign other than
+  +1 or -1, or a codebook value that is not finite, not strictly ascending or outside [-1, 1]; routed experts at a width other than 2 bits; and an expert stack stored both packed and as affine weights, or packed
+  beside no such `jang_config.json` or beside stacks stored affine;
 - a multi-head latent attention conversion (a `config.json` with an `mha2mla` block) other than a Qwen3's
   `uniform` selection from start point 0 and two `2-norm` conversions of a Qwen2
   (`OpenMOSS-Team/qwen2-0_5B-rope8-d_kv_16-refactor` and `OpenMOSS-Team/qwen2.5-0_5B-rope8-d_kv_32-refactor`,

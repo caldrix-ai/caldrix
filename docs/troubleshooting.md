@@ -181,6 +181,18 @@ browser names the repo first and refuses before the first weight file.
 
 **Fix.** Use a model in one of the supported architectures (for Gemma 4, an E2B checkpoint with `--backend cpu`). The full list of what the import refuses is in [models.md](models.md#what-the-import-refuses).
 
+### A JANGTQ checkpoint is refused
+
+> `needs jangtq_runtime.safetensors beside its weights; the file is absent`
+
+> `-bit routed experts is not one inferno runs (`
+
+> `a value is not +1 or -1`
+
+**Cause.** A JANGTQ conversion of Qwen3.5 with a mixture of experts (its `jang_config.json` gives `weight_format` `"mxtq"`) reads its routed experts with the signs and codebooks in `jangtq_runtime.safetensors`, and that file is not beside its weights; or its routed experts are stored at a width the `cpu` lane does not run (2 bits is the one admitted, so a 4-bit one is refused); or `jangtq_runtime.safetensors` breaks one of the rules the import holds it to, and the message names the key and the rule.
+
+**Fix.** Give a directory that holds the repository's own `jangtq_runtime.safetensors` beside its weights (a download by repo id fetches it beside `jang_config.json`), or use a conversion whose routed experts are at 2 bits, with `--backend cpu`. What has run is in [models.md](models.md#quantized-safetensors-checkpoints).
+
 ### The download did not finish
 
 > `the download left an incomplete snapshot at `
