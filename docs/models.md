@@ -647,8 +647,12 @@ Every other architecture is refused by name. Within those, the import refuses:
   and `caldrix run` gave the same tokens (up to the end-of-turn token on Phi-4-mini and Phi-3-mini-4k). Published files
   were read, not verified: `bartowski/Phi-3.5-mini-instruct-GGUF`'s Q4_K_M ran on the `cpu` lane through `caldrix run`
   and gave 12 of the reference's 16 tokens (a quantized file is not the f32 reference); `unsloth/Phi-4-mini-instruct-GGUF`'s
-  Q4_K_M and BF16 files ran in the engine on given token ids only (8 and 16 of 16 agreeing), because their tokenizer is
-  refused: the publisher edited the vocabulary and it no longer matches its merges. Microsoft's own
+  Q4_K_M file runs through `caldrix run` on the `cpu` lane: the tool that converted it stored one vocabulary entry
+  (the piece for the replacement character `�`) as the text it decodes to, and `inferno` reads that one entry back as the
+  piece its merges name, says so when the model loads, and gives the prompt the same token ids as Microsoft's own
+  tokenizer (a desk reading; its tokens are a quantized file's, not the reference's). Any other vocabulary that no
+  longer matches its merges is still refused. The BF16 file has run only in the engine on given token ids (16 of 16
+  agreeing). Microsoft's own
   `Phi-3-mini-4k-instruct-gguf` files (fp16 and Q4) state no attention window, so `inferno` takes the window, 2,047,
   from a table in its code that names those two files by the SHA-256 of their bytes, and from no other file; a
   local file of the size of one of them is read whole to check it, and a Hub download is held to the Hub's hash for it.
