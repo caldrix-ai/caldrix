@@ -166,6 +166,20 @@ on the Lightning file and a tiny one, not on Nano-4B's). On the WebGPU tier the 
 16 tokens at both contexts, a later request equal to a fresh load's, on one real adapter: an Apple M1 Max's GPU in
 headless Chromium. No other device, no other file and no speed has been measured.
 
+A Phi-3 GGUF file (`general.architecture` `phi3`) with quantized layer weights, no long rope factors and every column
+rotated loads on the wasm tier by its repo id and `file`, at the f32 plan, in the kinds that tier reads; its fused
+`attn_qkv` and `ffn_up` rows fill as they stream. Microsoft's `Phi-3-mini-4k-instruct-q4.gguf`
+(`microsoft/Phi-3-mini-4k-instruct-gguf`) states no attention window: the window, 2,047, comes from the engine's
+table by the SHA-256 the file is streamed under, before any weight byte, and nothing runs until the body matches
+that hash (a mismatch is `digest`, with nothing cached). The WebGPU tier refuses Phi-3 as a `request` until it has
+run on a real GPU, so `backend: "auto"` loads it on the wasm tier and says why. A Phi-3 checkpoint directory, a
+Phi-3 GGUF file with unquantized layer weights (Microsoft's fp16 file among them, by its header) and one with long rope factors or
+a partial rotation are refused by name (`architecture`) on both tiers before any weight byte. Checked once, in
+headless Chromium on a CPU, on the Q4 file: its reference's 16 tokens at a 64-row context and at the default
+context, which the wasm tier clamps to 1,024 (the browser-gate record, entry 141); on a software WebGPU adapter,
+through a test-only route, three runs each lost the device before its 16 tokens were done (entry 142). No GPU, no other file and no speed has
+been measured.
+
 `smolvlm-256m` (SmolVLM-256M-Instruct, a vision-language model) runs in the browser on both tiers:
 `chat` takes images as well as text, and `backend: "auto"` no longer falls back to the wasm tier for it.
 On the wasm tier it has run in Playwright's headless Chromium on Linux (the browser-gate record, entries 59
