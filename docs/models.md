@@ -26,7 +26,8 @@ in the browser on both tiers, at the f32 plan and for completion only ([What the
 Phi-3 (`Phi3ForCausalLM`) runs on the `cpu` and `metal` lanes, from a dense checkpoint with no rope scaling;
 Phi-3-mini-128k, Phi-3.5-mini and Phi-4-mini, which set `longrope`, run on the `cpu` lane alone, each up to 4,096
 tokens; a Phi-3 GGUF file runs on the `cpu` lane too, and a quantized one with no long rope factors and every column
-rotated in the browser on the wasm tier (the WebGPU tier waits for a run on a real GPU) ([What the import refuses](#what-the-import-refuses)).
+rotated in the browser on the wasm tier (the WebGPU tier, which has run it on one real GPU through a test-only
+route, opens to it in a later change) ([What the import refuses](#what-the-import-refuses)).
 OPT (`OPTForCausalLM`) runs on the `cpu` lane and in the browser on both tiers (WebGPU on software adapters only),
 at the f32 plan and for completion only, from its torch pickle weights ([Torch pickle weights](#torch-pickle-weights),
 [What the import refuses](#what-the-import-refuses)).
@@ -691,8 +692,10 @@ Every other architecture is refused by name. Within those, the import refuses:
   the Q4 file gave its own reference's 16 greedy tokens at a 64-token context and at the default context, on one
   memory (1,024) and split by default (2,560), and 12 of the f32 checkpoint's 16 (a quantized file is not the f32 reference); on the WebGPU tier, on a software adapter
   through a test-only route, three runs each lost the device before the 16 tokens were done (the last after two tokens
-  that matched), so no WebGPU run of the file is claimed. No GPU
-  has run Phi-3 in a browser, and no other Phi-3 file has run there. `--weight-budget`
+  that matched). One GPU has run it since, an Apple M1 Max in Playwright's full Chromium, through the same route:
+  the Q4 file gave its own reference's 16 greedy tokens at a 64-token context (the default context's 2,048 was
+  planned there, not run). The WebGPU tier still refuses Phi-3 until a later change opens it on that record. No
+  other GPU or browser has run Phi-3, and no other Phi-3 file has run in a browser. `--weight-budget`
   is refused for a Phi-3 GGUF before anything is downloaded. One Phi-3 GGUF has been fetched from the Hub by
   `caldrix run` (`bartowski/Phi-3.5-mini-instruct-GGUF`'s Q4_K_M, on the `cpu` lane, the same 16 tokens as from a local
   path); no other Hub file has, and an Ollama tag of a Phi-3 GGUF is read by the same code and has not run.

@@ -183,8 +183,10 @@ headless Chromium on a CPU, on the Q4 file: its reference's 16 tokens at a 64-ro
 context, which the wasm tier clamped to 1,024 on one memory (the browser-gate record, entry 141) and, with split
 weight memories by default, to 2,560, the same 16 tokens (entry 143); a `maxContext` of the model's full 4,096 is refused (`fit`) either
 way, the cache and the working memory staying in the one main memory; on a software WebGPU adapter,
-through a test-only route, three runs each lost the device before its 16 tokens were done (entry 142). No GPU, no other file and no speed has
-been measured.
+through a test-only route, three runs each lost the device before its 16 tokens were done (entry 142). On one real GPU,
+an Apple M1 Max's in Playwright's full Chromium, the same route gave the Q4 file's reference 16 tokens at a 64-row
+context (entry 144); the WebGPU tier still refuses Phi-3 until a later change opens it on that record. No other GPU,
+no other file and no speed has been measured.
 
 `smolvlm-256m` (SmolVLM-256M-Instruct, a vision-language model) runs in the browser on both tiers:
 `chat` takes images as well as text, and `backend: "auto"` no longer falls back to the wasm tier for it.
