@@ -82,14 +82,16 @@ A generation stops on the model's end-of-sequence ids: the tokenizer's, `config.
   chat template refuses a system message, `chat` puts the system text at the top of the first user
   message instead, and the last delta has `systemFolded: true`.
 - **`doctor()`** reports the load: the tier that runs (`backend`), `device`, `dtype`, `storage`,
-  `adapter`, `maxContext` and `contextClamp`, where each model file came from and whether
+  `adapter`, `maxContext` and `contextClamp`, `memoryPlan` (for a GGUF file on the wasm tier, where its
+  weights live and why: see [the default context](#the-default-context); `null` otherwise), where each model file came from and whether
   its digest was checked (`source`), where the package's own files came from (`assets`: `bundle`, `cdn`
   or `page`, with the URL), `aliases` (every alias this build loads, each with its `name` and its
   `format`, `safetensors` or `gguf`), `provenance` (a densified load's `model:` line, `null` for a model read as it lies), `note` (an nf4 repo's 4-bit note, `null` otherwise), `images` (whether the tier takes image parts; see [Images](#images)), and `why` the tier was chosen.
 - **`dispose()`** releases the worker and everything in it. Every later call throws `request`.
 - **`probe()`** reports what this page can run, without loading anything: the WebAssembly features, the
-  WebGPU adapter if there is one, which tiers are available, the tier `"auto"` would choose (`chosen`)
-  and `why`.
+  WebGPU adapter if there is one, the browser's memory facts (`memory.deviceMemoryGiB` and `memory.mobile`,
+  each `null` when the browser does not report it), which tiers are available, the tier `"auto"` would choose
+  (`chosen`) and `why`.
 
 ```ts
 type ChatMessage = { role: "system" | "user" | "assistant"; content: string | ContentPart[] };
@@ -148,8 +150,9 @@ A quantized Qwen3.5 GGUF file loads by its Hub repo id and file name on the WebA
 The WebGPU tier has none of this model's kernels: `backend: "auto"` uses the WebAssembly tier and
 `backend: "webgpu"` is refused by name, as is a safetensors Qwen3.5 checkpoint on both tiers. Checked once, in
 headless Chromium on a CPU, on that one Q6_K file: its reference's eight tokens, at a 64-row context and at the
-default context, which is lowered to fit the browser's memory (the browser-gate record, entry 68). No device, no
-other file and no speed has been measured.
+default context, which is lowered to fit the browser's memory (the browser-gate record, entry 68); with split
+weight memories by default, that context was 14,592 (entry 143). No device, no other file and no speed has been
+measured.
 
 A NemotronH GGUF file (`general.architecture` `nemotron_h` or `nemotron_h_moe`) loads on the wasm tier by its
 repo id and `file`, at the f32 plan: its matmuls in their stored kind where the tier reads it, its expert stacks
@@ -162,7 +165,8 @@ the GGUF route. Checked once, in headless Chromium on a CPU, on two files: the L
 converted to `Q8_0` at the desk, and Nano-4B's published `Q4_K_M` file, each giving its reference's 16 tokens at a
 64-row context and at the default context, and a later request over the prompt extended by two ids equal to a fresh
 load's (the browser-gate record, entry 106; the reuse of the prompt's rows, read from `usage.cachedTokens`, was observed
-on the Lightning file and a tiny one, not on Nano-4B's). On the WebGPU tier the same two files gave their reference's
+on the Lightning file and a tiny one, not on Nano-4B's). With split weight memories by default, Nano-4B's default
+context was 5,888, its reference's 16 tokens again (entry 143); the Lightning file's has not run under that rule. On the WebGPU tier the same two files gave their reference's
 16 tokens at both contexts, a later request equal to a fresh load's, on one real adapter: an Apple M1 Max's GPU in
 headless Chromium. No other device, no other file and no speed has been measured.
 
@@ -176,7 +180,9 @@ run on a real GPU, so `backend: "auto"` loads it on the wasm tier and says why. 
 Phi-3 GGUF file with unquantized layer weights (Microsoft's fp16 file among them, by its header) and one with long rope factors or
 a partial rotation are refused by name (`architecture`) on both tiers before any weight byte. Checked once, in
 headless Chromium on a CPU, on the Q4 file: its reference's 16 tokens at a 64-row context and at the default
-context, which the wasm tier clamps to 1,024 (the browser-gate record, entry 141); on a software WebGPU adapter,
+context, which the wasm tier clamped to 1,024 on one memory (the browser-gate record, entry 141) and, with split
+weight memories by default, to 2,560, the same 16 tokens (entry 143); a `maxContext` of the model's full 4,096 is refused (`fit`) either
+way, the cache and the working memory staying in the one main memory; on a software WebGPU adapter,
 through a test-only route, three runs each lost the device before its 16 tokens were done (entry 142). No GPU, no other file and no speed has
 been measured.
 
@@ -507,7 +513,8 @@ interface LoadOptions {
   (`"blocks"` for a quantized alias, `null` on wasm). `storage: "f32"` with `backend: "wasm"` is refused.
 - **`maxContext`**: the context length to load at; see [the default context](#the-default-context).
 - **`memory`**: where the wasm tier places a GGUF file's weights. Absent (the default), they go in the one
-  memory whenever the model fits it; a single GGUF file that does not fit one memory has its weights placed in
+  memory whenever the model's context fits it, and with no `maxContext` either, a file whose context one memory
+  would clamp may take split weight memories by default for a larger context (see [the default context](#the-default-context)); a single GGUF file that does not fit one memory has its weights placed in
   several memories (up to four) when the browser has multi-memory, and is refused before its body is downloaded when it does not (the message
   says the browser lacks multi-memory when the model's total is what does not fit). `"single"` asks for the one memory. `"split"` places the weights in
   several memories beside it, created before the file's body is requested; it needs a browser with
@@ -524,8 +531,8 @@ interface LoadOptions {
   kept and a second load read it from the cache (entry 73). The same file was kept and read back the same way in
   that browser over a profile directory and in Firefox 155, one test run each (entry 74), and in both a second
   visit, the browser closed and opened again over the same profile, read it from the cache (entry 76). Not run
-  past 4 GiB: any browser but those two, any device, the WebGPU tier, the default context, a real Hub download, a
-  file needing more than 2 weight memories, a weight memory of the full 4 GiB.
+  past 4 GiB: any browser but those two, any device, the WebGPU tier, a real Hub download, a
+  file needing more than 2 weight memories, a weight memory of the full 4 GiB. The default context past 4 GiB in all has run in that Chromium only, split by default (entry 143).
 - **`weightMemoryBytes`**: for diagnosis, the bytes each weight memory of a `memory: "split"` load may hold
   (a multiple of 64 from 128 bytes to 4 GiB; the default is 4 GiB). Refused without `memory: "split"`.
 - **`file`**: the GGUF file to load from a repo id, by its name at the repo's top level (`"model-Q4_K_M.gguf"`). A
@@ -572,7 +579,8 @@ refusal, and with `fetch` when it was aborted or ended before it was ready. Spee
 
 ```ts
 type CheckOptions = Pick<LoadOptions, "backend" | "dtype" | "maxContext" | "storage" | "hubBaseUrl" | "file" | "signal" | "assets">;
-type CheckResult = { ok: true; backend: "webgpu" | "wasm" } | { ok: false; kind: Kind; message: string };
+type CheckResult = { ok: true; backend: "webgpu" | "wasm"; memoryPlan?: MemoryPlan } | { ok: false; kind: Kind; message: string };
+interface MemoryPlan { strategy: "single" | "split"; weightMemories: number; bytes: number; why: string; }
 
 const r = await Caldrix.check("smollm2-instruct");
 if (r.ok) console.log(`a load would run on ${r.backend}`);
@@ -588,7 +596,10 @@ load only until the tier is settled: for a repo id the Hub listing (for a LoRA a
 (for a GGUF file, an alias's or one named by `file`, the file's header range instead, and
 `rope_freqs.weight`'s extent, at most 512 bytes, as a second range when it lies past the header), the same precheck as `load`, and on the WebGPU
 tier the device open, after which the device is destroyed. It never fetches a
-tokenizer file or a weight, sends no `onProgress` events, and is never `offline`.
+tokenizer file or a weight, sends no `onProgress` events, and is never `offline`. For a GGUF file on the wasm
+tier, `{ ok: true }` also carries `memoryPlan`, the plan a load with the same options would take (one memory or
+split weight memories, the bytes the tab would be asked for, and why; see "The default context"), before any
+weight is fetched.
 
 A `check` or `fit` that answers `ok` leaves its worker open for five seconds, and the next `check` or
 `fit` with the same `assets` takes it: a list of models checked one after another starts one worker
@@ -613,7 +624,7 @@ the console. The files a check fetches are written to the cache, and a later loa
 
 ```ts
 type FitOptions = Pick<CheckOptions, "backend" | "maxContext" | "signal" | "assets">;
-type FitResult = { ok: true; backend: "webgpu" | "wasm"; maxContext: number | null; contextClamp: NonNullable<DoctorReport["contextClamp"]> | null } | { ok: false; kind: Kind; message: string };
+type FitResult = { ok: true; backend: "webgpu" | "wasm"; maxContext: number | null; contextClamp: NonNullable<DoctorReport["contextClamp"]> | null; note?: string } | { ok: false; kind: Kind; message: string };
 
 // `facts` is a `QuantFacts`: what the nightly records for one GGUF file of a repo.
 const r = await Caldrix.fit(facts);
@@ -645,7 +656,10 @@ limits is `fit`, and a worker that cannot start or answers out of protocol is `b
 aborted`) leaves the answer unknown.
 
 `fit` judges one memory only: it can refuse a GGUF file that `load` would place in several memories
-(see `memory` under "Options"); `check` agrees with a load that names no `memory`.
+(see `memory` under "Options"); `check` agrees with a load that names no `memory`. When `fit` clamped the
+default context and this browser could split a load's weights by default (see "The default context"), its
+answer carries `note`: `a load may take split weight memories by default and a larger context` (a record holds
+no header to pack, so `fit` cannot say how much larger).
 
 A facts admit is never a load guarantee. `check` and `load` judge the file's own header at the commit
 the listing pins, and the facts cannot show what only the file holds: the values of
@@ -694,6 +708,61 @@ nf4 repos entry 16 off-browser and entry 17 in the browser, and for `Caldrix.che
 ## The default context
 
 On both tiers, a default context whose fit does not stay 64 MiB under the wasm32 heap's 4 GiB ceiling is clamped to the largest multiple of 256 whose fit does (a margin for the fit's stated, unmeasured terms; the margin itself is not yet measured; an explicit `maxContext` is held to the ceiling itself), and on WebGPU the smaller of that and the grid bound applies (`doctor()` reports it as above). The heap clamp ran in a browser on the wasm tier only, on a tiny fixture with a very large header context; on the WebGPU tier that run printed only the grid clamp (entry 22).
+
+On the wasm tier a GGUF file loaded with neither `maxContext` nor `memory` may instead take split weight memories
+by default, which leaves memory 0 the room its weights took. It does so only when one memory would clamp the model's
+own context, the browser reports multi-memory, a `navigator.deviceMemory` of at least 32 and not a phone or tablet
+(`navigator.userAgentData.mobile`), the file's weights can be split, and the split gives a larger context than one
+memory. The load then takes the model's own context, or the largest multiple of 256 that keeps memory 0 64 MiB under
+its 4 GiB and the whole load at most 5,730,690,380 bytes, the largest total a browser on record was asked for and
+completed (entries 72 and 76); otherwise it keeps the one-memory clamp. A browser that does not report its memory (Firefox
+among them) stays on one memory by default. Nothing you name is changed by this rule: a load naming `maxContext` or
+`memory` gets the context and the memories it got before, and `memory: "single"` keeps the one-memory default (Phi-3-mini-4k's Q4
+file loads at 1,024 with it, entry 143). If the browser refuses a weight memory, the host traps, or the host's
+request to grow memory 0 is refused while the split load is set up, the engine ends that worker and loads the model
+again on one memory at the one-memory default, and `doctor().memoryPlan.why` says so: `one memory: this browser could not create weight memory {k} of {bytes} B
+({why}), so the model was loaded again on one memory at context {n}`, or `one memory: the split-memory load failed
+in this browser ({why}), so the model was loaded again on one memory at context {n}`. The reload starts the load over:
+`onProgress` reports its files again from the start, and a refused weight memory comes before the weights are
+fetched, but a failure once they were streaming fetches the file again (from the browser's cache when the whole file
+had already been checked and kept there, else from the network: a download cut short keeps nothing). That reload has
+been tested with stand-ins for the browser only; no browser has refused a weight memory or memory 0's growth, or
+failed a split load, in a recorded run.
+
+`doctor().memoryPlan` says what a GGUF load on the wasm tier took (and `Caldrix.check`'s answer says it before any
+weight is fetched): `strategy` (`"single"` or `"split"`), `weightMemories` (0 on one memory), `bytes` (what the tab
+is asked for, the weight memories and memory 0 together, never what the browser committed) and `why`, one of:
+
+- `split weight memories by default: context {n} (the model's own), {bytes} B in all`
+- `split weight memories by default: context {n} (clamped from the model's {m}, at most {threshold} B in all by default; a larger maxContext takes more)`, `{threshold}` being that 5,730,690,380 written without commas
+- `one memory: the model's context fits one memory`, `one memory: this browser reports no multi-memory`,
+  `one memory: this browser does not report its memory`, `one memory: this browser reports {g} GiB of memory`,
+  `one memory: this browser reports a phone or tablet`, `one memory: this file cannot be split`,
+  `one memory: this file is held to one memory by default`, `one memory: split memories would not give a larger
+  context`
+- for a load that names its context or memory: `one memory: the named context fits one memory`, `split weight
+  memories: the named context {n} does not fit one memory`, `one memory: this load was asked to use one memory`,
+  `split weight memories: asked for by memory split`
+- when no context fits one memory: `split weight memories: no context fits one memory`; on a load path that never
+  splits: `one memory: this path does not split`
+- the two reload sentences above.
+
+A load that names neither `maxContext` nor `memory` also carries the sentence among its precheck's lines when it took
+split weight memories or was clamped on one memory; when the model's own context fits one memory, or on a load path
+that never splits, its lines say nothing of it, and a load that names either says it in `memoryPlan.why` alone. A split taken by default that clamps says so in `contextClamp`,
+naming memory 0 and the threshold (`context {n} (clamped from the model's {m}: context {n + 256} would be past
+memory 0's {ceiling} MiB less its 64 MiB margin, or the {threshold} B split memories take in all by default)`,
+`{ceiling}` being memory 0's 4 GiB in MiB), and `doctor().line` ends with `, memory: split, ` and the number of weight memories, as any split load's.
+
+Run once each, in headless Chromium on a CPU whose probe reported multi-memory, `deviceMemoryGiB` 32 and `mobile`
+false (entry 143): with no `maxContext` and no `memory`, each of four files took split weight memories by default, one weight
+memory each, at a larger context than one memory gave: SmolLM2-1.7B-Instruct's Q6_K file 5,632 (1,280 on one
+memory in an earlier version, before the fit stopped counting a stored copy of the file; its one-memory default
+under today's fit has not been read), Qwen3.5 0.8B's Q6_K file 14,592 (12,032), Nemotron Nano-4B's Q4_K_M file 5,888 (512) and Phi-3-mini-4k's
+Q4 file 2,560 (1,024), each asking for at most the threshold and each giving its reference's tokens. The Lightning NemotronH file has not run under this rule. Not shown: any other
+browser, Safari, any phone or tablet, a weight memory a real browser refused, what a browser commits for the memory
+it grants, a total past the threshold, a weight memory of the full 4 GiB, a tab the system ends after its memory was
+granted.
 
 Without `maxContext`, the WebGPU tier clamps the context so the attention kernel's grid stays within
 `maxComputeWorkgroupsPerDimension`. At the standard 65535 workgroups per dimension, SmolLM2's 8192
