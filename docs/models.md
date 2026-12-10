@@ -25,10 +25,11 @@ compressed from the MLX checkpoint `JANGQ-AI/gemma-4-E2B-it-qat-JANG_4M`
 in the browser on both tiers, at the f32 plan and for completion only ([What the import refuses](#what-the-import-refuses)).
 Phi-3 (`Phi3ForCausalLM`) runs on the `cpu` and `metal` lanes, from a dense checkpoint with no rope scaling;
 Phi-3-mini-128k, Phi-3.5-mini and Phi-4-mini, which set `longrope`, run on the `cpu` lane alone, each up to 4,096
-tokens; a Phi-3 GGUF file runs on the `cpu` lane too, one with the default rope, every column rotated and no quantized
-tensor on the `metal` lane, and a quantized one with no long rope factors and every column rotated in the
-browser on the wasm tier (the WebGPU tier, which has run it on one real GPU through a test-only route, opens
-to it in a later change) ([What the import refuses](#what-the-import-refuses)).
+tokens; a Phi-3 GGUF file runs on the `cpu` lane too, one with the default rope, every column rotated and either no
+quantized tensor or its quantized tensors all Q6_K or all Q8_0 and every other tensor F32 on the `metal` lane,
+and a quantized one with no long rope factors and every column rotated in the browser on the wasm tier (the
+WebGPU tier, which has run it on one real GPU through a test-only route, opens to it in a later change)
+([What the import refuses](#what-the-import-refuses)).
 OPT (`OPTForCausalLM`) runs on the `cpu` lane and in the browser on both tiers (WebGPU on software adapters only),
 at the f32 plan and for completion only, from its torch pickle weights ([Torch pickle weights](#torch-pickle-weights),
 [What the import refuses](#what-the-import-refuses)).
@@ -710,8 +711,13 @@ Every other architecture is refused by name. Within those, the import refuses:
   Microsoft's fp16 file on one prompt, and `--backend auto` chooses that lane for a Phi-3 GGUF file with the default
   rope, every column rotated and no quantized tensor. Not run there: `--backend auto`'s choice on a Mac (only an
   explicit `--backend metal` ran), bf16 (the plan without `--dtype`), a file whose layer weights are BF16 or F32, the
-  2,040-id prompt and `caldrix serve`. A quantized Phi-3 GGUF file takes the `metal` lane only by an explicit
-  `--backend metal` (built, not run) and `--backend auto` never chooses it there; one with a tensor in a kind the `metal` lane does not run (the Q4 file's Q5_K) is refused by
+  2,040-id prompt and `caldrix serve`. For second-state's Phi-3-mini-4k Q6_K and Q8_0 files, `caldrix run --backend
+  metal` at f32 gave, on two prompts each, the prompt ids and greedy tokens the `cpu` lane gave at the desk for the same
+  file; that compares the two lanes only, as no reference was taken for either file. So `--backend auto` chooses the
+  `metal` lane for a Phi-3 GGUF file with the default rope, every column rotated, its quantized tensors all Q6_K or all Q8_0 and every other tensor F32.
+  Not run there: `--backend auto`'s choice on a Mac, the 2,040-id prompt and `caldrix
+  serve`. A quantized Phi-3 GGUF file with a tensor in another kind (F16 or BF16 included), or with both Q6_K and Q8_0, takes the `metal` lane only by an explicit `--backend metal`
+  (built, not run) and `--backend auto` never chooses it there; one with a tensor in a kind the `metal` lane does not run (the Q4 file's Q5_K) is refused by
   name. The `hip` and `nvidia` lanes refuse a Phi-3 GGUF by name (the `nvidia` refusal is covered by a test, not run on
   a GPU here).
   In the browser, a Phi-3 GGUF file with quantized weights, no long rope factors and every column rotated loads on
