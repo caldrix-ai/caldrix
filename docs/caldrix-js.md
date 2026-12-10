@@ -175,8 +175,17 @@ rotated loads on the wasm tier by its repo id and `file`, at the f32 plan, in th
 `attn_qkv` and `ffn_up` rows fill as they stream. Microsoft's `Phi-3-mini-4k-instruct-q4.gguf`
 (`microsoft/Phi-3-mini-4k-instruct-gguf`) states no attention window: the window, 2,047, comes from the engine's
 table by the SHA-256 the file is streamed under, before any weight byte, and nothing runs until the body matches
-that hash (a mismatch is `digest`, with nothing cached). The WebGPU tier refuses Phi-3 as a `request` until it has
-run on a real GPU, so `backend: "auto"` loads it on the wasm tier and says why. A Phi-3 checkpoint directory, a
+that hash (a mismatch is `digest`, with nothing cached). The WebGPU tier loads such a file in the real Q4 file's
+kinds, which a real GPU has run: every quantized tensor `Q4_K`, `Q5_K` or `Q6_K` and every other tensor a 1-D F32
+(the file's norm gains), at a context the attention kernel's grid caps (2,048 for the Q4 file, by the engine's plan).
+A file with any other tensor is refused there as a `request`, `Q8_0` among them until a real file in it runs on a
+GPU in a browser, and so is every Phi-3 GGUF file on an adapter the browser reports as a software one
+(`isFallbackAdapter`), where Phi-3 has not run (below); either way `backend: "auto"` loads it on the wasm tier and
+says why. The list is not per
+role: in the Q4 file `Q5_K` was the fused `attn_qkv` matrices' kind and `Q6_K` the head's and half the `ffn_down`
+matrices', so no kind ran in every role. Where an adapter the browser does not report as a software one is offered,
+`backend: "auto"` now loads an admitted file on the WebGPU tier rather than the wasm tier, at the default context of
+2,048, which has been prechecked, not run. A Phi-3 checkpoint directory, a
 Phi-3 GGUF file with unquantized layer weights (Microsoft's fp16 file among them, by its header) and one with long rope factors or
 a partial rotation are refused by name (`architecture`) on both tiers before any weight byte. Checked once, in
 headless Chromium on a CPU, on the Q4 file: its reference's 16 tokens at a 64-row context and at the default
@@ -185,8 +194,8 @@ weight memories by default, to 2,560, the same 16 tokens (entry 143); a `maxCont
 way, the cache and the working memory staying in the one main memory; on a software WebGPU adapter,
 through a test-only route, three runs each lost the device before its 16 tokens were done (entry 142). On one real GPU,
 an Apple M1 Max's in Playwright's full Chromium, the same route gave the Q4 file's reference 16 tokens at a 64-row
-context (entry 144); the WebGPU tier still refuses Phi-3 until a later change opens it on that record. No other GPU,
-no other file and no speed has been measured.
+context (entry 144), the run the WebGPU tier was opened on, before it was; the public load of the real file has not
+run on a GPU, nor has a longer context. No other GPU, no other file and no speed has been measured.
 
 `smolvlm-256m` (SmolVLM-256M-Instruct, a vision-language model) runs in the browser on both tiers:
 `chat` takes images as well as text, and `backend: "auto"` no longer falls back to the wasm tier for it.

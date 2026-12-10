@@ -27,9 +27,9 @@ Phi-3 (`Phi3ForCausalLM`) runs on the `cpu` and `metal` lanes, from a dense chec
 Phi-3-mini-128k, Phi-3.5-mini and Phi-4-mini, which set `longrope`, run on the `cpu` lane alone, each up to 4,096
 tokens; a Phi-3 GGUF file runs on the `cpu` lane too, one with the default rope, every column rotated and either no
 quantized tensor or its quantized tensors all Q6_K or all Q8_0 and every other tensor F32 on the `metal` lane,
-and a quantized one with no long rope factors and every column rotated in the browser on the wasm tier (the
-WebGPU tier, which has run it on one real GPU through a test-only route, opens to it in a later change)
-([What the import refuses](#what-the-import-refuses)).
+and a quantized one with no long rope factors and every column rotated in the browser on the wasm tier and, in
+the real file's kinds one real GPU has run and on an adapter the browser does not report as a software one, the
+WebGPU tier ([What the import refuses](#what-the-import-refuses)).
 OPT (`OPTForCausalLM`) runs on the `cpu` lane and in the browser on both tiers (WebGPU on software adapters only),
 at the f32 plan and for completion only, from its torch pickle weights ([Torch pickle weights](#torch-pickle-weights),
 [What the import refuses](#what-the-import-refuses)).
@@ -730,8 +730,15 @@ Every other architecture is refused by name. Within those, the import refuses:
   5,680,529,868 bytes in all); the model's 4,096 would need 4,979,192,716 bytes in the engine's main memory either way,
   since the cache and working memory stay there, past its 4 GiB, so `maxContext: 4096` is refused by name. These sizes
   are the engine's own plan from the file's header, not a measurement. The WebGPU
-  tier refuses Phi-3 by name until it has run on a real GPU, and `backend: "auto"` then loads the wasm tier; built
-  and tested only on software adapters, it would take a context of 2,048 by the same plan. Refused by name on both
+  tier loads a Phi-3 GGUF file in the real Q4 file's kinds, which a real GPU has run (every quantized tensor Q4_K,
+  Q5_K or Q6_K, every other tensor a 1-D F32, as the file's norm gains are), and refuses any other by name, Q8_0
+  among them until a real file in it runs on a GPU in a browser, so `backend: "auto"` then loads the wasm tier, which
+  takes it; with no `maxContext` it takes a context of 2,048 for the Q4 file by the same plan (the attention kernel's
+  grid). The list
+  is not per role: in the Q4 file Q5_K was the fused `attn_qkv` matrices' kind and Q6_K the head's and half the
+  `ffn_down` matrices', so no kind ran in every role. On an adapter the browser reports as a software one, the
+  WebGPU tier refuses every Phi-3 GGUF file by name, since Phi-3 has not run on one (below), and `backend: "auto"`
+  loads the wasm tier. Refused by name on both
   tiers before any weight is fetched: a Phi-3 checkpoint directory (its 7,642,159,104 bytes of bf16 weights are past
   one wasm memory; the refusal names the Q4 file), a GGUF file whose layer weights are stored unquantized (F16, BF16
   or F32), Microsoft's fp16 file among them by its header, and a GGUF file with long rope factors or a partial rotation
@@ -741,8 +748,9 @@ Every other architecture is refused by name. Within those, the import refuses:
   through a test-only route, three runs each lost the device before the 16 tokens were done (the last after two tokens
   that matched). One GPU has run it since, an Apple M1 Max in Playwright's full Chromium, through the same route:
   the Q4 file gave its own reference's 16 greedy tokens at a 64-token context (the default context's 2,048 was
-  planned there, not run). The WebGPU tier still refuses Phi-3 until a later change opens it on that record. No
-  other GPU or browser has run Phi-3, and no other Phi-3 file has run in a browser. `--weight-budget`
+  planned there, not run), and the WebGPU tier was opened on that run. The public load of that file has not run on a
+  GPU; no other GPU or browser has run Phi-3, no context above 64 tokens has run on a GPU, and no other Phi-3 file
+  has run in a browser. `--weight-budget`
   is refused for a Phi-3 GGUF before anything is downloaded. One Phi-3 GGUF has been fetched from the Hub by
   `caldrix run` (`bartowski/Phi-3.5-mini-instruct-GGUF`'s Q4_K_M, on the `cpu` lane, the same 16 tokens as from a local
   path); no other Hub file has, and an Ollama tag of a Phi-3 GGUF is read by the same code and has not run.
