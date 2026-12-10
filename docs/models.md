@@ -25,9 +25,10 @@ compressed from the MLX checkpoint `JANGQ-AI/gemma-4-E2B-it-qat-JANG_4M`
 in the browser on both tiers, at the f32 plan and for completion only ([What the import refuses](#what-the-import-refuses)).
 Phi-3 (`Phi3ForCausalLM`) runs on the `cpu` and `metal` lanes, from a dense checkpoint with no rope scaling;
 Phi-3-mini-128k, Phi-3.5-mini and Phi-4-mini, which set `longrope`, run on the `cpu` lane alone, each up to 4,096
-tokens; a Phi-3 GGUF file runs on the `cpu` lane too, and a quantized one with no long rope factors and every column
-rotated in the browser on the wasm tier (the WebGPU tier, which has run it on one real GPU through a test-only
-route, opens to it in a later change) ([What the import refuses](#what-the-import-refuses)).
+tokens; a Phi-3 GGUF file runs on the `cpu` lane too, one with the default rope, every column rotated and no quantized
+tensor on the `metal` lane, and a quantized one with no long rope factors and every column rotated in the
+browser on the wasm tier (the WebGPU tier, which has run it on one real GPU through a test-only route, opens
+to it in a later change) ([What the import refuses](#what-the-import-refuses)).
 OPT (`OPTForCausalLM`) runs on the `cpu` lane and in the browser on both tiers (WebGPU on software adapters only),
 at the f32 plan and for completion only, from its torch pickle weights ([Torch pickle weights](#torch-pickle-weights),
 [What the import refuses](#what-the-import-refuses)).
@@ -703,11 +704,16 @@ Every other architecture is refused by name. Within those, the import refuses:
   token ids whose 16 steps cross the 2,047-position window. The Q4 file is a reading only: its tokenizer matched, and 12
   of its 16 tokens agreed with that reference (first difference at the 13th of 16 tokens). Past 2,047 tokens the output differs from
   llama.cpp's on purpose: `inferno` applies the window and llama.cpp attends to everything (read, not run). Not shown:
-  Metal, the browser, AMD or NVIDIA (refused), a run of the committed test task on the fp16 file (its gates ran by
+  the browser, AMD or NVIDIA (refused), a run of the committed test task on the fp16 file (its gates ran by
   hand, as the desk record quotes), the sections of the tokenizer.json file, and any speed; the verification files have the
-  record. No Phi-3 GGUF has run on the `metal` lane: `--backend metal` names it
-  explicitly (built, not run) and `--backend auto` never chooses it for one; the `hip` and `nvidia` lanes
-  refuse it by name (the `nvidia` refusal is covered by a test, not run on a GPU here).
+  record. On the `metal` lane (one Apple M1 Max), `caldrix run` at f32 gave the reference's 16 greedy tokens for
+  Microsoft's fp16 file on one prompt, and `--backend auto` chooses that lane for a Phi-3 GGUF file with the default
+  rope, every column rotated and no quantized tensor. Not run there: `--backend auto`'s choice on a Mac (only an
+  explicit `--backend metal` ran), bf16 (the plan without `--dtype`), a file whose layer weights are BF16 or F32, the
+  2,040-id prompt and `caldrix serve`. A quantized Phi-3 GGUF file takes the `metal` lane only by an explicit
+  `--backend metal` (built, not run) and `--backend auto` never chooses it there; one with a tensor in a kind the `metal` lane does not run (the Q4 file's Q5_K) is refused by
+  name. The `hip` and `nvidia` lanes refuse a Phi-3 GGUF by name (the `nvidia` refusal is covered by a test, not run on
+  a GPU here).
   In the browser, a Phi-3 GGUF file with quantized weights, no long rope factors and every column rotated loads on
   the wasm tier through caldrix.js's `Caldrix.load(repo, { file })`, in the kinds that tier reads. Microsoft's Q4
   file takes its window, 2,047, from the same table, by the SHA-256 the browser streams the file under: the window
