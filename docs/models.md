@@ -31,6 +31,9 @@ route, opens to it in a later change) ([What the import refuses](#what-the-impor
 OPT (`OPTForCausalLM`) runs on the `cpu` lane and in the browser on both tiers (WebGPU on software adapters only),
 at the f32 plan and for completion only, from its torch pickle weights ([Torch pickle weights](#torch-pickle-weights),
 [What the import refuses](#what-the-import-refuses)).
+Qwen4-35B-A3B (`Qwen4MoeForConditionalGeneration`, as text only) runs on the `cpu` lane alone, from the published
+Q4_K_M split GGUF set `ggml-org/Qwen4-35B-A3B-GGUF`, in `caldrix run --backend cpu` and `caldrix serve` (one
+request at a time), at up to 2,048 tokens ([What the import refuses](#what-the-import-refuses)).
 FLUX.2 klein 4B, an image pipeline, makes images
 from a prompt on the `cpu` and `metal` lanes ([Image pipelines](#image-pipelines)).
 
@@ -241,7 +244,18 @@ caldrix run unsloth/Qwen3.5-0.8B-GGUF:Q6_K -p "Counting to ten: one, two, three,
 name carries that quant. When two files carry it (`model-Q4_K_M.gguf` and `model-UD-Q4_K_M.gguf`), or none
 does, the run is refused with every file it could be; name the file then. One part of a split file
 (`-00001-of-00003.gguf`, or a header that says `split.count` above 1) and a multimodal projector
-(`mmproj-*.gguf`) are refused by name. There is no default quant.
+(`mmproj-*.gguf`) are refused by name, after a ranged read of the file's header and before any part is
+downloaded, with one exception: a Qwen4 split set (architecture `qwen4exp`) is named by its quant or by its
+first part, and `caldrix` checks every part's header, then downloads every part, each against the size and
+SHA-256 the Hub lists for it at that commit, into the same snapshot. A part missing from the listing is refused
+before any download. There is no default quant.
+
+```sh
+caldrix run ggml-org/Qwen4-35B-A3B-GGUF:Q4_K_M -p "What is the capital of France?" --backend cpu
+```
+
+That fetch was tested against a stand-in Hub serving a small generated set; the published set has run from
+files already on the machine ([What the import refuses](#what-the-import-refuses)).
 
 `caldrix` admits GGUF files of F32, F16, BF16, Q8_0, Q4_K_M and Q6_K, from a Hugging Face repo or an
 Ollama tag alike; any other quant is refused by name. Before any byte past the file's header it checks the
@@ -267,7 +281,8 @@ Before anything is loaded the file's header is checked as an Ollama tag's is: th
 tensor's type, the lane and the fit. The file's name is not read for a quant: the tensors' own types
 decide. Nothing is downloaded and nothing is written beside the file. The
 file is your own, so there is no published SHA-256 to hold it to and none is checked. One part of a
-split GGUF file is refused, and so is `--draft-model` with a file. A file is admitted by its header, and
+split GGUF file is refused, except the first part of a Qwen4 split set, whose other parts are read from beside
+it under the names its own name gives; and `--draft-model` with a file is refused. A file is admitted by its header, and
 that it is admitted does not mean a file like it has run on that lane.
 
 The CPU lane reads more kinds of file than the other lanes: the ternary kinds `TQ1_0` and `TQ2_0`,
@@ -576,6 +591,26 @@ Every other architecture is refused by name. Within those, the import refuses:
   bounds derived for its operations were not read against the reference on its weights. Every other lane (the browser's
   two tiers included), `--dtype bf16` and `--weight-budget` are refused by name, and so is any other checkpoint with
   mxfp8 or FP8 weights.
+- Qwen4 (`Qwen4MoeForConditionalGeneration`, read as text only) in every form but one: the published Q4_K_M split
+  GGUF set (`ggml-org/Qwen4-35B-A3B-GGUF`, three parts, the expert stacks `Q4_K`, its other quantized tensors
+  `Q8_0` and its n-gram table `IQ4_NL`) on the `cpu` lane, resident at the f32 plan, in `caldrix run --backend cpu`
+  and `caldrix serve`, one request at a time. `--backend auto` takes the first usable lane, so on a Linux machine
+  with a usable AMD GPU it is refused there in the one wording below; pass `--backend cpu`. The `cpu` lane builds for
+  Linux only, so on a Mac the set does not run. Its n-gram table is
+  read a row at a time from the file and never held in memory, and `caldrix` checks before any download that the
+  rest fits: 26,566,308,352 bytes at the 2,048-token context. The context is the prompt's tokens plus those asked
+  for, at most the file's own cap (2,048 for the published set), and a `--ctx` past the cap is refused by name,
+  the default of 2,048 included, so a set whose cap is under 2,048 needs a smaller `--ctx`. A prompt is read whole,
+  up to that cap. A desk reading and not a hardware run, on one `x86-64-v3` CPU: on two prompts the engine's 16
+  greedy tokens equalled, exactly, those of the llama.cpp reference over an f32 copy of the same weights, and
+  `caldrix run --backend cpu` and one `caldrix serve` request each gave the same 16 tokens. Against llama.cpp on
+  the Q4_K_M files themselves the two part at one step per prompt where llama.cpp's top choices are within a
+  fraction of a log-probability of each other; at every step where its top choice leads by at least 1.0, Inferno
+  made the same choice. No speed is claimed. Refused by name, in one wording (`Qwen4
+  (Qwen4MoeForConditionalGeneration) is not in this release`), before any weight is downloaded: every other lane
+  (`metal`, `hip`, `nvidia`), the browser's two tiers, `caldrix pool`, `--weight-budget`, batching, speculative
+  decoding, an image, a safetensors checkpoint (the original weights among them), a GGUF set in any other quant,
+  and a context past its cap.
 - Gemma 4 (`Gemma4ForConditionalGeneration`, read as text only, and `Gemma4ForCausalLM`) anywhere but the `cpu`
   lane, and at any size but E2B's: E4B, 12B (`gemma4_unified`), 31B and 26B-A4B are refused as not in this release,
   and any other shape as one no record holds, from `config.json` before any weight file is downloaded. E2B runs
