@@ -194,8 +194,9 @@ weight memories by default, to 2,560, the same 16 tokens (entry 143); a `maxCont
 way, the cache and the working memory staying in the one main memory; on a software WebGPU adapter,
 through a test-only route, three runs each lost the device before its 16 tokens were done (entry 142). On one real GPU,
 an Apple M1 Max's in Playwright's full Chromium, the same route gave the Q4 file's reference 16 tokens at a 64-row
-context (entry 144), the run the WebGPU tier was opened on, before it was; the public load of the real file has not
-run on a GPU, nor has a longer context. No other GPU, no other file and no speed has been measured.
+context (entry 144), the run the WebGPU tier was opened on, before it was; the public load of the real file
+(`Caldrix.load` with its repo id and `file`) then gave the same 16 tokens on that GPU, once, at a 64-row context and at
+f32 (entry 146). No longer context, no other GPU or browser, no other file and no speed has been measured.
 
 `smolvlm-256m` (SmolVLM-256M-Instruct, a vision-language model) runs in the browser on both tiers:
 `chat` takes images as well as text, and `backend: "auto"` no longer falls back to the wasm tier for it.

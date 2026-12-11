@@ -768,8 +768,9 @@ Every other architecture is refused by name. Within those, the import refuses:
   through a test-only route, three runs each lost the device before the 16 tokens were done (the last after two tokens
   that matched). One GPU has run it since, an Apple M1 Max in Playwright's full Chromium, through the same route:
   the Q4 file gave its own reference's 16 greedy tokens at a 64-token context (the default context's 2,048 was
-  planned there, not run), and the WebGPU tier was opened on that run. The public load of that file has not run on a
-  GPU; no other GPU or browser has run Phi-3, no context above 64 tokens has run on a GPU, and no other Phi-3 file
+  planned there, not run), and the WebGPU tier was opened on that run. The public load of that file (`Caldrix.load`
+  with its repo id and `file`) has since run once on the same GPU and browser: the same 16 tokens at a 64-token
+  context, at f32. No other GPU or browser has run Phi-3, no context above 64 tokens has run on a GPU, and no other Phi-3 file
   has run in a browser. `--weight-budget`
   is refused for a Phi-3 GGUF before anything is downloaded. One Phi-3 GGUF has been fetched from the Hub by
   `caldrix run` (`bartowski/Phi-3.5-mini-instruct-GGUF`'s Q4_K_M, on the `cpu` lane, the same 16 tokens as from a local
