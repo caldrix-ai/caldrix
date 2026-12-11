@@ -30,7 +30,7 @@ quantized tensor or its quantized tensors all Q6_K or all Q8_0 and every other t
 and a quantized one with no long rope factors and every column rotated in the browser on the wasm tier and, in
 the real file's kinds one real GPU has run and on an adapter the browser does not report as a software one, the
 WebGPU tier ([What the import refuses](#what-the-import-refuses)).
-OPT (`OPTForCausalLM`) runs on the `cpu` lane and in the browser on both tiers (WebGPU on software adapters only),
+OPT (`OPTForCausalLM`) runs on the `cpu` and `metal` lanes and in the browser on both tiers (WebGPU on software adapters and on one Apple M1 Max's adapter),
 at the f32 plan and for completion only, from its torch pickle weights ([Torch pickle weights](#torch-pickle-weights),
 [What the import refuses](#what-the-import-refuses)).
 Qwen4-35B-A3B (`Qwen4MoeForConditionalGeneration`, as text only) runs on the `cpu` lane alone, from the published
@@ -755,14 +755,15 @@ Every other architecture is refused by name. Within those, the import refuses:
   `caldrix run` (`bartowski/Phi-3.5-mini-instruct-GGUF`'s Q4_K_M, on the `cpu` lane, the same 16 tokens as from a local
   path); no other Hub file has, and an Ollama tag of a Phi-3 GGUF is read by the same code and has not run.
 - OPT (`OPTForCausalLM`, such as `facebook/opt-125m` and `facebook/opt-350m`) anywhere but the `cpu` and
-  `metal` lanes and the browser's two tiers: it runs on the `cpu` lane and in the browser at the f32 plan from its torch pickle (its f16 weights widened
+  `metal` lanes and the browser's two tiers: it runs on the `cpu` and `metal` lanes and in the browser at the f32 plan from its torch pickle (its f16 weights widened
   exactly), and it is a completion model (it ships no chat template). Every prompt starts with `</s>`, added
   once. Its context is capped at its `max_position_embeddings` (2048); a prompt plus `--max-tokens` past it is
-  refused by name, never slid or cut. A desk reading and not a hardware run: on `facebook/opt-125m` and
+  refused by name, never slid or cut. A desk reading on the `cpu` lane and in the browser: on `facebook/opt-125m` and
   `facebook/opt-350m` the `cpu` lane gave transformers' 16 greedy tokens at f32 on one prompt, `caldrix run`
   and one `caldrix serve` request on `facebook/opt-125m` gave the same 16, and the browser gave the same 16 on
-  the WebAssembly tier and on the WebGPU tier on software adapters only. `--backend metal` is admitted for it,
-  built and not yet run on a Mac, and `--backend auto` never picks it. The `hip` and `nvidia` lanes,
+  the WebAssembly tier and on the WebGPU tier on software adapters only. On the `metal` lane, one Apple M1 Max
+  ran both models: `caldrix run` at f32 gave the reference's 16 greedy tokens on one prompt for each; `bf16`
+  was not run there. The `hip` and `nvidia` lanes,
   `--dtype bf16`, a bf16 checkpoint, speculative decoding, an OPT GGUF file, converting or quantizing it to a
   GGUF file, and a `config.json` key outside the set OPT's config admits (such as `tie_word_embeddings`, which
   a config saved again by transformers carries) are refused by name.
