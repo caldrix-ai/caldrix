@@ -296,7 +296,7 @@ b1.58 files. Run one with `--backend cpu`; any other lane refuses such a file by
 it, and its message says `--backend cpu`. These kinds run from a file on this machine only: a Hub
 reference or an Ollama tag with one of these quant labels is still refused. The files of these kinds that
 have run did so on one `x86-64-v3` CPU only; the `x86-64-v4`, `x86-64-v2` and Arm Neon paths for these kinds
-have been compiled but not run.
+have been compiled but not run. One exception: a Phi-3 GGUF file's Q5_K tensors are admitted on the `metal` lane by an explicit `--backend metal` (admitted, not recorded).
 
 ```sh
 caldrix run ./bitnet-2b-tq2_0.gguf --backend cpu -p "Hello"
@@ -737,7 +737,7 @@ Every other architecture is refused by name. Within those, the import refuses:
   `metal` lane for a Phi-3 GGUF file with the default rope, every column rotated, its quantized tensors all Q6_K or all Q8_0 and every other tensor F32.
   Not run there: `--backend auto`'s choice on a Mac, the 2,040-id prompt and `caldrix
   serve`. A quantized Phi-3 GGUF file with a tensor in another kind (F16 or BF16 included), or with both Q6_K and Q8_0, takes the `metal` lane only by an explicit `--backend metal`
-  (built, not run) and `--backend auto` never chooses it there; one with a tensor in a kind the `metal` lane does not run (the Q4 file's Q5_K) is refused by
+  (built, not run) and `--backend auto` never chooses it there; one holding Q5_K tensors (Microsoft's Q4 file) is admitted there by the same flag: admitted, not recorded, since no Phi-3 file holding a Q5_K tensor has run on the `metal` lane; a tensor in any other kind the `metal` lane does not run is refused by
   name. The `hip` and `nvidia` lanes refuse a Phi-3 GGUF by name (the `nvidia` refusal is covered by a test, not run on
   a GPU here).
   In the browser, a Phi-3 GGUF file with quantized weights, no long rope factors and every column rotated loads on
