@@ -21,6 +21,8 @@ from a dense checkpoint at the f32 plan, an MLX one or a GGUF file in the kinds 
 ([What the import refuses](#what-the-import-refuses)). Gemma 4 E2B (`Gemma4ForConditionalGeneration`, as text
 only, and `Gemma4ForCausalLM`) runs on the `cpu` lane alone, at the f32 plan, from a dense checkpoint or kept
 compressed from the MLX checkpoint `JANGQ-AI/gemma-4-E2B-it-qat-JANG_4M`
+([What the import refuses](#what-the-import-refuses)). Inkling 2 Mini (`Inkling2LoopForConditionalGeneration`, as
+text only) runs on the `cpu` lane alone, at the f32 plan, its expert stacks kept as stored
 ([What the import refuses](#what-the-import-refuses)). GPT-2 (`GPT2LMHeadModel`) runs on the `cpu` and `metal` lanes and
 in the browser on both tiers, at the f32 plan and for completion only ([What the import refuses](#what-the-import-refuses)).
 Phi-3 (`Phi3ForCausalLM`) runs on the `cpu` and `metal` lanes, from a dense checkpoint with no rope scaling;
@@ -229,8 +231,9 @@ Quantized safetensors checkpoints are covered in
   `weight_format` nor `mxtq_seed`: the seed is read from `jang_config.json`.
   No other checkpoint of the class has run.
 - FP8 checkpoints and every other quantization method are refused by name, before any weight file is
-  downloaded. The one exception is Raon-1-mini's mxfp8 routed experts, read in place on the `cpu` lane
-  ([What the import refuses](#what-the-import-refuses)).
+  downloaded. The exceptions are Raon-1-mini's mxfp8 routed experts, read in place on the `cpu` lane, and Inkling 2
+  Mini's modelopt checkpoint, its expert stacks kept as stored (NVFP4 with a per-expert scale, and MXFP8) on the
+  `cpu` lane ([What the import refuses](#what-the-import-refuses)).
 
 ## GGUF files of a Hugging Face repo
 
@@ -634,6 +637,23 @@ Every other architecture is refused by name. Within those, the import refuses:
   No error bound and no speed are claimed for it. Every other lane (the browser's two tiers included),
   `--dtype bf16`, `--weight-budget`, batched serving, speculative decoding and a GGUF file of it are refused by
   name.
+- Inkling 2 (`Inkling2LoopForConditionalGeneration`, read as text only) anywhere but the `cpu` lane: it runs there
+  resident, one sequence at a time, at the f32 plan, its expert stacks kept as stored (NVFP4 with a per-expert
+  scale, and MXFP8) and every other tensor at f32. Its vision tower and its native drafter (`mtp.safetensors`) are
+  never read, the experts' declared activation quantization is not applied (activations are computed at f32), and a
+  request carrying an image is refused by name. A desk reading and not a hardware run: on
+  `thinkingmachines/Inkling-2-Mini`, the one checkpoint that has run, the engine gave the 16 greedy tokens of
+  transformers' own class at f32 (driven one layer at a time by a house harness) on one prompt at a context of 64,
+  at `x86-64-v3`, and `caldrix run --backend cpu` and one `caldrix serve` chat request at a context of 2048 gave the
+  same 16; those runs were from a local directory, and nothing was run from the Hub. The engine's choice of experts
+  was not compared with the reference's, and no error bound and no speed are claimed for it. `caldrix` sizes a local
+  directory from its `config.json` and safetensors headers and, before download, a Hub repository from what the
+  model index records of them; a repository whose index row holds no such record is refused before download. On the
+  desk's runs `needed` (23.0 GiB at a 2,048-token context) was under every measured peak: with the desk's own use
+  taken off, `caldrix run` peaked 0.40 GB and one `caldrix serve` request 0.51 GB above it, so leave more room than
+  it states. Every other lane, `--dtype bf16`, `--weight-budget`, batched serving, speculative decoding and a
+  sequence resumed past row 0 are refused by name, and so is every other Inkling 2 class; the browser's build does
+  not read the class.
 - in an MLX conversion of Gemma 4, `.scales` stored beside the token embedding (the tied head), the per-layer
   embedding table or a layer's per-layer gate matrices (`per_layer_input_gate`, `per_layer_projection`): inferno
   reads those rows dense, as stored, on both routes, and the refusal names the tensor.
