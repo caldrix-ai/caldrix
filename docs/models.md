@@ -37,7 +37,7 @@ at the f32 plan and for completion only, from its torch pickle weights ([Torch p
 [What the import refuses](#what-the-import-refuses)).
 Qwen4-35B-A3B (`Qwen4MoeForConditionalGeneration`, as text only) runs on the `cpu` lane alone, from the published
 Q4_K_M split GGUF set `ggml-org/Qwen4-35B-A3B-GGUF`, in `caldrix run --backend cpu` and `caldrix serve` (one
-request at a time), at up to 2,048 tokens ([What the import refuses](#what-the-import-refuses)).
+request at a time), at up to 2,560 tokens ([What the import refuses](#what-the-import-refuses)).
 FLUX.2 klein 4B, an image pipeline, makes images
 from a prompt on the `cpu` and `metal` lanes ([Image pipelines](#image-pipelines)).
 
@@ -603,15 +603,20 @@ Every other architecture is refused by name. Within those, the import refuses:
   with a usable AMD GPU it is refused there in the one wording below; pass `--backend cpu`. The `cpu` lane builds for
   Linux only, so on a Mac the set does not run. Its n-gram table is
   read a row at a time from the file and never held in memory, and `caldrix` checks before any download that the
-  rest fits: 26,566,308,352 bytes at the 2,048-token context. The context is the prompt's tokens plus those asked
-  for, at most the file's own cap (2,048 for the published set), and a `--ctx` past the cap is refused by name,
-  the default of 2,048 included, so a set whose cap is under 2,048 needs a smaller `--ctx`. A prompt is read whole,
-  up to that cap. A desk reading and not a hardware run, on one `x86-64-v3` CPU: on two prompts the engine's 16
-  greedy tokens equalled, exactly, those of the llama.cpp reference over an f32 copy of the same weights, and
-  `caldrix run --backend cpu` and one `caldrix serve` request each gave the same 16 tokens. Against llama.cpp on
-  the Q4_K_M files themselves the two part at one step per prompt where llama.cpp's top choices are within a
-  fraction of a log-probability of each other; at every step where its top choice leads by at least 1.0, Inferno
-  made the same choice. No speed is claimed. Refused by name, in one wording (`Qwen4
+  rest fits: 26,598,388,224 bytes at the default 2,048-token context and 27,270,158,848 bytes at 2,560 (the
+  verification files' desk record of the Qwen4 indexer has these figures and the readings beside them). The context
+  is the prompt's tokens plus those asked for, at most 2,560, and a `--ctx` past it is refused by name; the default
+  `--ctx` is 2,048, so pass `--ctx 2560` for a longer context. Past 2,051 tokens each attention layer reads only the
+  keys the model's own indexer selects, as the reference does. A prompt is read whole, up to that cap. A desk
+  reading and not a hardware run, on one `x86-64-v3` CPU: on two short prompts the engine's 16 greedy tokens
+  equalled, exactly, those of the llama.cpp reference over an f32 copy of the same weights; on a 2,324-token prompt,
+  where the indexer drops blocks of keys, they equalled those of llama.cpp at the same commit with
+  `float_activations.patch` (its matrix products taking unrounded f32 activations) over the same Q4_K_M weights, and
+  of the unpatched reference; and `caldrix run --backend
+  cpu` and one `caldrix serve` request each gave the same 16 tokens. Against llama.cpp on the Q4_K_M files
+  themselves the two part at one step per short prompt where llama.cpp's top choices are within a fraction of a
+  log-probability of each other; at every step where its top choice leads by at least 1.0, Inferno made the same
+  choice. No speed is claimed. Refused by name, in one wording (`Qwen4
   (Qwen4MoeForConditionalGeneration) is not in this release`), before any weight is downloaded: every other lane
   (`metal`, `hip`, `nvidia`), the browser's two tiers, `caldrix pool`, `--weight-budget`, batching, speculative
   decoding, an image, a safetensors checkpoint (the original weights among them), a GGUF set in any other quant,
