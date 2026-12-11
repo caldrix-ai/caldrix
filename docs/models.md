@@ -654,9 +654,11 @@ Every other architecture is refused by name. Within those, the import refuses:
   was not compared with the reference's, and no error bound and no speed are claimed for it. `caldrix` sizes a local
   directory from its `config.json` and safetensors headers and, before download, a Hub repository from what the
   model index records of them; a repository whose index row holds no such record is refused before download. On the
-  desk's runs `needed` (23.0 GiB at a 2,048-token context) was under every measured peak: with the desk's own use
-  taken off, `caldrix run` peaked 0.40 GB and one `caldrix serve` request 0.51 GB above it, so leave more room than
-  it states. Every other lane, `--dtype bf16`, `--weight-budget`, batched serving, speculative decoding and a
+  desk's runs made after the engine stopped holding a second copy of the head, with the desk's own use taken off,
+  every measured peak was under `needed` at its run's context:
+  `caldrix run` peaked 1.19 GB and one `caldrix serve` request 1.14 GB under its 23.0 GiB at a 2,048-token context,
+  and the engine's gate 0.53 GB under its 22.2 GiB at a context of 64; that is one checkpoint and one prompt on one
+  host. Every other lane, `--dtype bf16`, `--weight-budget`, batched serving, speculative decoding and a
   sequence resumed past row 0 are refused by name, and so is every other Inkling 2 class; the browser's build does
   not read the class.
 - in an MLX conversion of Gemma 4, `.scales` stored beside the token embedding (the tied head), the per-layer
