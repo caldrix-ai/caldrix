@@ -26,8 +26,8 @@ text only) runs on the `cpu` lane alone, at the f32 plan, its expert stacks kept
 ([What the import refuses](#what-the-import-refuses)). GPT-2 (`GPT2LMHeadModel`) runs on the `cpu` and `metal` lanes and
 in the browser on both tiers, at the f32 plan and for completion only ([What the import refuses](#what-the-import-refuses)).
 Phi-3 (`Phi3ForCausalLM`) runs on the `cpu` and `metal` lanes, from a dense checkpoint with no rope scaling;
-Phi-3-mini-128k, Phi-3.5-mini and Phi-4-mini, which set `longrope`, run on the `cpu` lane alone, each up to 4,096
-tokens; a Phi-3 GGUF file runs on the `cpu` lane too, one with the default rope, every column rotated and either no
+Phi-3-mini-128k, Phi-3.5-mini and Phi-4-mini, which set `longrope`, run on the `cpu` and `metal` lanes, each up to
+4,096 tokens; a Phi-3 GGUF file runs on the `cpu` lane too, one with the default rope, every column rotated and either no
 quantized tensor or its quantized tensors all Q6_K or all Q8_0 and every other tensor F32 on the `metal` lane,
 and a quantized one with no long rope factors and every column rotated in the browser on the wasm tier and, in
 the real file's kinds one real GPU has run and on an adapter the browser does not report as a software one, the
@@ -690,7 +690,7 @@ Every other architecture is refused by name. Within those, the import refuses:
   On the `metal` lane it has run once, on one Apple M1 Max: `microsoft/Phi-3-mini-4k-instruct` gave the
   reference's 16 greedy tokens at f32 through `caldrix run` (`--dtype bf16` has not run there), and
   `--backend auto` picks the `metal` lane for it on a Mac.
-  With `longrope` (and its `su` and `yarn` spellings) Phi-3 runs on the `cpu` lane alone, capped at its
+  With `longrope` (and its `su` and `yarn` spellings) Phi-3 runs on the `cpu` and `metal` lanes, capped at its
   `original_max_position_embeddings`: `microsoft/Phi-3-mini-128k-instruct` up to 4,096 tokens,
   `microsoft/Phi-3.5-mini-instruct` up to 4,096 tokens and `microsoft/Phi-4-mini-instruct` up to 4,096 tokens
   (Phi-4-mini also rotates only the first 96 of each head's 128 columns, its `partial_rotary_factor` 0.75). Past
@@ -699,8 +699,12 @@ Every other architecture is refused by name. Within those, the import refuses:
   refused by name, never slid or cut. A desk reading and not a hardware run: on each of the three the `cpu` lane
   gave transformers' 16 greedy tokens at f32 on one chat prompt, and on Phi-3.5-mini on one prompt of 4,080
   tokens whose steps fill the 4,096 positions; `caldrix run` at f32 gave the same tokens (on Phi-4-mini up to the
-  model's end-of-turn token), and so did one `caldrix serve` request on Phi-4-mini. `--backend metal` is admitted
-  for them, built and not yet run on a Mac, and `--backend auto` never picks it; `--dtype bf16` has not run.
+  model's end-of-turn token), and so did one `caldrix serve` request on Phi-4-mini. On the `metal` lane each of the
+  three has run once, on one Apple M1 Max: each gave the reference's 16 greedy tokens at f32 through `caldrix run`
+  on one prompt, and `--backend auto` picks the `metal` lane for them on a Mac from a checkpoint (not run there:
+  `--backend auto`'s choice on a Mac, the 4,080-token prompt, any context past 4,096 and `caldrix serve`). A GGUF
+  file of them takes the `metal` lane only by an explicit `--backend metal` (built, not run) and `--backend auto`
+  never chooses it there. `--dtype bf16` has not run on either lane.
   The `hip` and `nvidia` lanes, the browser (the refusal names the weights' size against each tier), a
   `partial_rotary_factor` whose rotated width is not a whole even number of columns, a rope scaling other than
   `default` and `longrope`, the biases, an activation other than `silu`, a quantized Phi-3 checkpoint,
