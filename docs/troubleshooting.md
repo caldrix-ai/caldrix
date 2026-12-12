@@ -303,7 +303,7 @@ These happen after the model has loaded, so they are not argument errors and do 
 
 > `is only meaningful with --backend cpu`
 
-**Cause.** `--admin` and `--admin-port` go together. `--weight-pin`, `--weight-ring`, `--weight-digest`, `--weight-pins` and `--expert-host-budget` apply only with `--weight-budget`; `--expert-host-budget` also only with `--backend nvidia`. `--threads` and `--cpu-isa` apply only to the `cpu` lane.
+**Cause.** `--admin` and `--admin-port` go together. `--weight-pin`, `--weight-ring`, `--weight-digest at-open`, `--weight-pins` and `--expert-host-budget` apply only with `--weight-budget` (`--weight-digest every-fill` without it holds a resident model's rebuilt sessions to its first one); `--expert-host-budget` also only with `--backend nvidia`. `--threads` and `--cpu-isa` apply only to the `cpu` lane.
 
 **Fix.** Add the missing flag or drop the one that depends on it.
 

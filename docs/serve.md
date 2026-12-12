@@ -79,7 +79,7 @@ download starts.
 | `--weight-ring N` | with `--weight-budget`: slots in the streaming ring, at least `2` | `2` |
 | `--weight-pin N` | with `--weight-budget`: at most this many layers held resident | no cap |
 | `--weight-pins spread\|prefix` | with `--weight-budget`: which layers are held resident, spread over the stack or the first ones | `spread` |
-| `--weight-digest every-fill\|at-open` | with `--weight-budget`: `every-fill` compares each fill of a layer, the tail or an expert, and each embedding row a token gathers, with its first fill; `at-open` compares nothing after the first | `every-fill` |
+| `--weight-digest every-fill\|at-open` | with `--weight-budget`: `every-fill` compares each fill of a layer, the tail or an expert, and each embedding row a token gathers, with its first fill; `at-open` compares nothing after the first. Without `--weight-budget`, `every-fill` holds each session rebuilt after a job error to the first session's weights, refusing one whose bytes differ by the layer's or tail's name; the next request rebuilds again, and serves once the bytes read match. A candidate built under `--admin` is not held to them, and after a promote later rebuilds are held to the same digests. `at-open` is refused without `--weight-budget` | `every-fill` with `--weight-budget`; off without |
 | `--telemetry off\|host\|sampled` | how much of each request's timing is recorded for `/metrics` and `/debug/requests` | `sampled` |
 | `--device-sample-period N` | with `sampled`: device timing on one step in `N` | `8` |
 | `--device-sample-offset N` | with `sampled`: which step of each period, below the period | `4` |
