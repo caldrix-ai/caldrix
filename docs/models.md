@@ -35,6 +35,9 @@ WebGPU tier ([What the import refuses](#what-the-import-refuses)).
 OPT (`OPTForCausalLM`) runs on the `cpu` and `metal` lanes and in the browser on both tiers (WebGPU on software adapters and on one Apple M1 Max's adapter),
 at the f32 plan and for completion only, from its torch pickle weights ([Torch pickle weights](#torch-pickle-weights),
 [What the import refuses](#what-the-import-refuses)).
+Pythia (`GPTNeoXForCausalLM`) runs on the `cpu` lane and in the browser on both tiers (WebGPU on software adapters
+only), at the f32 plan and for completion only, from its safetensors weights; the `metal` lane takes it by
+`--backend metal` alone, built and not yet run on a Mac ([What the import refuses](#what-the-import-refuses)).
 Qwen4-35B-A3B (`Qwen4MoeForConditionalGeneration`, as text only) runs on the `cpu` lane alone, from the published
 Q4_K_M split GGUF set `ggml-org/Qwen4-35B-A3B-GGUF`, in `caldrix run --backend cpu` and `caldrix serve` (one
 request at a time), at up to 2,560 tokens ([What the import refuses](#what-the-import-refuses)).
@@ -451,7 +454,7 @@ A gated repo needs its terms accepted on the Hub with your account, then `HF_TOK
 `Qwen2ForCausalLM`, `Qwen3ForCausalLM`, `Qwen3MoeForCausalLM`, `Qwen3_5ForCausalLM`,
 `Qwen3_5ForConditionalGeneration` (text only), `Idefics3ForConditionalGeneration` (the CPU lane only),
 `NemotronHForCausalLM` (below), `Raon1NanoForCausalLM` (below), `Raon1MiniForCausalLM` (below),
-`Gemma4ForConditionalGeneration` (text only, below), `Gemma4ForCausalLM` (below), `GPT2LMHeadModel` (below), `Phi3ForCausalLM` (below) and `OPTForCausalLM` (below)
+`Gemma4ForConditionalGeneration` (text only, below), `Gemma4ForCausalLM` (below), `GPT2LMHeadModel` (below), `Phi3ForCausalLM` (below), `OPTForCausalLM` (below) and `GPTNeoXForCausalLM` (below)
 (`MistralForCausalLM` is accepted, not verified on hardware), or `Qwen3_5MoeForCausalLM` or
 `Qwen3_5MoeForConditionalGeneration` (text only) in an MLX checkpoint alone
 ([Quantized safetensors checkpoints](#quantized-safetensors-checkpoints)).
@@ -799,6 +802,22 @@ Every other architecture is refused by name. Within those, the import refuses:
   `--dtype bf16`, a bf16 checkpoint, speculative decoding, an OPT GGUF file, converting or quantizing it to a
   GGUF file, and a `config.json` key outside the set OPT's config admits (such as `tie_word_embeddings`, which
   a config saved again by transformers carries) are refused by name.
+- Pythia (`GPTNeoXForCausalLM`, such as `EleutherAI/pythia-14m`, `EleutherAI/pythia-70m-deduped` and
+  `EleutherAI/pythia-160m`) anywhere but the `cpu` lane, the browser's two tiers and, by `--backend metal` alone,
+  the `metal` lane: it runs at the f32 plan from its `model.safetensors` (its f16 weights widened exactly; the
+  repo's `pytorch_model.bin` is never downloaded), and it is a completion model (it ships no chat template).
+  Nothing is prepended to a prompt. Its context is capped at its `max_position_embeddings` (2048); a context, or
+  a prompt plus `--max-tokens`, past it is refused by name, never slid or cut. A desk reading on the `cpu` lane
+  and in the browser: on the three checkpoints above the `cpu` lane gave transformers' 16 greedy tokens at f32
+  on one prompt, `caldrix run` and one `caldrix serve` request on `EleutherAI/pythia-70m-deduped` gave the same
+  16, and the browser gave the same 16 on `EleutherAI/pythia-14m` and `EleutherAI/pythia-70m-deduped` on the
+  WebAssembly tier and on the WebGPU tier on software adapters only (no GPU has run it in a browser). The
+  `metal` lane's plans are built and have not run on a Mac, so `auto` never chooses it for Pythia. The `hip` and
+  `nvidia` lanes, `--dtype bf16`, speculative decoding, a Pythia GGUF file, converting or quantizing it to a
+  GGUF file, and a `config.json` outside the Pythia shape are refused by name: a sequential residual
+  (`use_parallel_residual: false`) or a full rotation (`rotary_pct` 1.0), as `rinna/japanese-gpt-neox-small`
+  sets; an activation but `gelu` (`gelu_fast`, as `EleutherAI/gpt-neox-20b` sets); tied embeddings;
+  `attention_bias: false`; a rope scaling; and a key outside the set Pythia's config admits.
 - a top-level `partial_rotary_factor` other than 1 in `config.json`: admitted on Phi-3 in (0, 1] when it rotates a
   whole even number of columns (above), and refused on `LlamaForCausalLM`,
   `MistralForCausalLM`, `Qwen2ForCausalLM`, `Qwen3ForCausalLM` and `Qwen3MoeForCausalLM` under a `linear`,
