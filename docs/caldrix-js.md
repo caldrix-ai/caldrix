@@ -46,12 +46,14 @@ class Caldrix {
   static prepare(opts?: PrepareOptions): Promise<PreparedEngine>;
   static check(model: string, opts?: CheckOptions): Promise<CheckResult>;
   static fit(facts: QuantFacts, opts?: FitOptions): Promise<FitResult>;
+  static fit(facts: RepoFacts, opts?: RepoFitOptions): Promise<FitResult>;
   static loadSpeech(model: string, opts?: SpeechLoadOptions): Promise<SpeechEngine>;
   static checkSpeech(model: string, opts?: SpeechCheckOptions): Promise<SpeechCheckResult>;
 }
 class Engine {
   chat(messages: ChatMessage[], opts?: GenerateOptions): AsyncIterable<Delta>;
   complete(input: string | { ids: number[] }, opts?: GenerateOptions): AsyncIterable<Delta>;
+  toolSupport(): Promise<ToolSupport>;
   doctor(): DoctorReport;
   dispose(): void;
 }
@@ -94,19 +96,33 @@ A generation stops on the model's end-of-sequence ids: the tokenizer's, `config.
   (`chosen`) and `why`.
 
 ```ts
-type ChatMessage = { role: "system" | "user" | "assistant"; content: string | ContentPart[] };
+type ChatMessage =
+  | { role: "system" | "user"; content: string | ContentPart[] }
+  | { role: "assistant"; content: string | ContentPart[]; toolCalls?: ToolCall[] }
+  | { role: "tool"; content: string; toolCallId: string; name?: string };
+
+type Tool = { name: string; description?: string; parameters?: Record<string, unknown> };
+
+type ToolCall = { id: string; name: string; arguments: Record<string, unknown> };
+
+type ToolSupport = { supported: boolean; format?: "tagged-json" | "bare-json"; reason?: string };
 
 interface Delta {
   text: string;
   token?: number;
   done: boolean;
-  finishReason?: "stop" | "length" | "abort";
-  usage?: { promptTokens: number; completionTokens: number; cachedTokens: number };
+  finishReason?: "stop" | "length" | "abort" | "tool_calls";
+  usage?: { promptTokens: number; completionTokens: number; cachedTokens: number; onDemand?: OnDemandUsage };
   logprobs?: { token: number; logprob: number }[];
   systemFolded?: true;
+  toolCalls?: ToolCall[];
+  toolCallErrors?: string[];
 }
 
 interface GenerationOptions {
+  tools?: Tool[];
+  toolChoice?: "auto" | "none" | "required" | { name: string };
+  toolConstraint?: boolean;
   constraint?: { json: Record<string, unknown> } | { oneOf: string[] };
   logprobs?: number;
   temperature?: number;
@@ -134,6 +150,30 @@ A generation starts from the context the previous one on the same engine left, w
 begins with the same tokens; `usage.cachedTokens` on the last delta says how many prompt tokens that
 reused. `logprobs: n` (at most 20, otherwise refused with `kind: "request"`) adds up to `n` candidates (fewer under a constraint)
 as `{ token, logprob }` to each token's delta as its `logprobs`.
+
+`tools` gives a chat the tools the model may call (at most 64). The model's own chat template writes them into
+the prompt, and the calls the model makes are taken out of the answer and reported on the last delta as
+`toolCalls`, each with an `id` counted from `call_0`, with `finishReason: "tool_calls"` when the answer ended by
+itself.
+Nothing in the package runs a tool. To continue, send the assistant message with its `toolCalls` and a `tool`
+message per call with its `toolCallId` and the result as `content`. A block that looked like a call and was not
+one stays in the text and is named in `toolCallErrors`. `engine.toolSupport()` says whether the loaded model's
+template takes tools and in which of the two call formats the package reads (`tagged-json`, `bare-json`), or
+why not; a chat with tools on a model it does not support is refused with that reason. `toolChoice: "none"`
+writes the tools into the prompt and takes no call out of the answer. `tools` together with `constraint` is
+refused.
+
+The answer is held to the tools by default (the tool constraint): once the model opens a call, each token is
+picked only among those that keep it a call to a tool in `tools`, with arguments that match that tool's
+`parameters`; the text around calls is free, and a call cut by `maxTokens` or longer than 64 KiB is not held.
+`toolChoice: "required"` makes the answer start inside a call to one of the tools, and `{ name }` inside a call
+to that tool, which is then the only one it may call. The constraint reads a subset of JSON Schema: a tool whose
+`parameters` it cannot read is refused (`tools: tool "r" cannot be held to its parameters: unsupported schema
+keyword "$ref"; toolConstraint: false runs it unconstrained`); `parameters` absent or `{}` is any object.
+`toolConstraint: false` reads the calls without holding the answer to anything (check a call's `arguments`
+before acting on it then), and refuses `"required"` and `{ name }` (`toolChoice "required" needs the tool
+constraint`). The first constrained chat after a model loads reads its vocabulary once, which adds to that
+chat's time.
 
 ### Errors
 
@@ -487,6 +527,7 @@ interface LoadOptions {
   maxContext?: number;
   memory?: "single" | "split";
   weightMemoryBytes?: number;
+  expertCacheBytes?: number;
   storage?: "auto" | "f32";
   signal?: AbortSignal;
   assets?: { worker?: string | URL; hostWasm?: string | URL; fallback?: boolean; cdn?: string | URL };
@@ -547,11 +588,25 @@ interface LoadOptions {
   file needing more than 2 weight memories, a weight memory of the full 4 GiB. The default context past 4 GiB in all has run in that Chromium only, split by default (entry 143).
 - **`weightMemoryBytes`**: for diagnosis, the bytes each weight memory of a `memory: "split"` load may hold
   (a multiple of 64 from 128 bytes to 4 GiB; the default is 4 GiB). Refused without `memory: "split"`.
-- **`file`**: the GGUF file to load from a repo id, by its name at the repo's top level (`"model-Q4_K_M.gguf"`). A
-  repo whose listing has no `config.json` with safetensors weights, and a GGUF file at its top level, is a GGUF repo, and loading it without `file` is a
-  `request` error that names the candidate files (`mmproj*` files and sharded `-NNNNN-of-NNNNN.gguf` files are never
-  candidates). The file is fetched at the listing's resolved commit and checked against the listed size and, when the
-  listing carries one, its LFS sha256 (else the Hub's `X-Linked-Etag`); the config, tokenizer and chat template come
+- **`expertCacheBytes`**: the most bytes the expert cache may hold on a load whose experts are read on demand: any
+  split `qwen4exp` GGUF set, whatever its size (the published set among them), on the wasm tier in a browser with
+  several weight memories and a load that does not ask for `memory: "single"`; the experts a step needs are read by
+  range from the set's files, or from the browser's cache of them, into the weight memories' room beside the
+  model's other weights. The default is what that room holds, at most every expert. A cache that cannot hold the
+  experts of one step is refused at load by name, and the option is read by no load whose experts are not read on
+  demand. The last delta's `usage.onDemand` counts that generation's range reads from the network and from the
+  cache and its expert-cache hits and misses. The published set has run once, at the desk, in headless Chromium
+  alone, from a stand-in Hub on the same machine, token-exact on 16 tokens (tokens only), with `expertCacheBytes`
+  named: the default size has not run. The WebGPU tier refuses it. No speed is claimed.
+- **`file`**: the GGUF file to load from a repo id, by its name at the repo's top level (`"model-Q4_K_M.gguf"`), or
+  the first part of a split GGUF set the repo lists whole (`"model-NNNNN-of-NNNNN.gguf"` whose first number is 1),
+  which loads the set (a `qwen4exp` set, on the wasm tier alone). A repo whose listing has no `config.json` with safetensors weights, and a
+  GGUF file at its top level, is a GGUF repo, and loading it without `file` is a `request` error that names the
+  candidate files (the single files first, then each split set the repo lists whole by its first part, marked as a split set read for
+  Qwen4 alone), unless the repo offers one split set and no single file: that set is loaded. `mmproj*` files and a set's later parts are
+  never candidates, nor is any part of a set the listing lacks a part of; naming a later part, or the first part of such a set, is refused
+  in the set's own words (naming its first part, or the part the listing lacks), whatever else the repo offers. The file, and each part of a set, is fetched at the listing's resolved commit and checked against the listed size and, when the
+  listing carries one, its LFS sha256 (else the Hub's `X-Linked-Etag`; a set is offered only when every part has its sha256); the config, tokenizer and chat template come
   from the file's own metadata, and a `config.json` in the repo is ignored. The weights stay in their blocks. A dense
   GGUF (`F32`, `F16`, `BF16`) defaults to an f32 plan. `file` on an alias or a safetensors repo is a `request` error.
 - **`hubBaseUrl`**: where the model files and, for a repo id, the Hub listing (`/api/models/…`) are fetched from (default `https://huggingface.co`); a mirror serving only files loads aliases but not repo ids. **`offline`**
@@ -593,6 +648,7 @@ refusal, and with `fetch` when it was aborted or ended before it was ready. Spee
 type CheckOptions = Pick<LoadOptions, "backend" | "dtype" | "maxContext" | "storage" | "hubBaseUrl" | "file" | "signal" | "assets">;
 type CheckResult = { ok: true; backend: "webgpu" | "wasm"; memoryPlan?: MemoryPlan } | { ok: false; kind: Kind; message: string };
 interface MemoryPlan { strategy: "single" | "split"; weightMemories: number; bytes: number; why: string; }
+interface OnDemandUsage { rangesFromNetwork: number; rangesFromCache: number; expertHits: number; expertMisses: number; }
 
 const r = await Caldrix.check("smollm2-instruct");
 if (r.ok) console.log(`a load would run on ${r.backend}`);
@@ -632,10 +688,18 @@ through `signal` (`checking <model> was aborted`), so a load might still succeed
 for the package's own files applies as on a load (off with `assets.fallback: false`), warned once per check on
 the console. The files a check fetches are written to the cache, and a later load reuses them.
 
-## Fitting a GGUF file from its recorded facts
+## Fitting a GGUF file or a repo from its recorded facts
 
 ```ts
 type FitOptions = Pick<CheckOptions, "backend" | "maxContext" | "signal" | "assets">;
+interface RepoFacts {
+  repo: string;
+  revision: string;
+  config: string;
+  listing: object;
+  headers?: string[];
+}
+type RepoFitOptions = Pick<CheckOptions, "backend" | "dtype" | "maxContext" | "storage" | "signal" | "assets">;
 type FitResult = { ok: true; backend: "webgpu" | "wasm"; maxContext: number | null; contextClamp: NonNullable<DoctorReport["contextClamp"]> | null; note?: string } | { ok: false; kind: Kind; message: string };
 
 // `facts` is a `QuantFacts`: what the nightly records for one GGUF file of a repo.
@@ -657,8 +721,24 @@ clamped, else `null`), as a load's `doctor()` reports them.
 
 A caller holding a larger record (the nightly's `web-quants.json` entry, say) passes only these keys:
 an unknown key is refused as `validate`, so a page projects each entry onto them. `fit` answers the
-default weight storage for the tier; `FitOptions` has no `storage`, so a page that loads a dense file
-with `storage: "f32"` gets `fit`'s answer for the default storage (quantized files are unaffected).
+default weight storage for the tier; a GGUF file's `FitOptions` has no `storage`, so a page that loads a
+dense file with `storage: "f32"` gets `fit`'s answer for the default storage (quantized files are
+unaffected). A repo's `RepoFitOptions` (below) does take `storage` and `dtype`.
+
+`fit` also takes a repo's recorded facts (`RepoFacts`: its `config.json`, its Hub listing and, for an MLX
+or Jlama Q4 checkpoint, its weight headers) and answers as `check` would, fetching nothing: no Hub
+listing, no range and no file. A plain object with `config` is a `RepoFacts`; any other is a
+`QuantFacts`. `config` is the file's text verbatim; `listing` is the Hub's listing at `revision` (`id`,
+`sha`, `gated` and each sibling's `rfilename`, `size` and `lfs.sha256`, in its order), read by the same
+parser `check` reads the fetched one with, so a gated repo, a speech model or a repo with no tokenizer is
+refused as `check` refuses it; `headers`, when given, is each weight file's header JSON (the bytes after
+its 8-byte length) in the order `check` reads them. `check`'s precheck then runs on them with the request
+`check` sends, `dtype` and `storage` included (`RepoFitOptions`).
+
+A key `RepoFacts` does not declare (a misspelt `headers`, say), a listing that is not `repo`'s at
+`revision`, or headers that do not match the weight files or pass the sizes `check` reads, are `validate`. A repo whose weights are named by its index is `request` (these
+facts carry no index), as is an adapter's, a GGUF repo's or one listing an adapter beside its model
+(whose check reads the adapter's config and its base's listing).
 
 The tensor types `fit` admits are the ones this build runs: a tensor of any other type is
 `{ ok: false, kind: "architecture" }`, its name and type in the message. Facts that are not a plain

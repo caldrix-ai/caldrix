@@ -89,6 +89,81 @@ data: {"choices":[{"delta":{},"finish_reason":"length","index":0}],"created":179
 data: [DONE]
 ```
 
+## Tools
+
+A chat request may carry OpenAI's `tools`: the model's own chat template writes them into the prompt, and
+the answer is read for calls in the form that template writes them.
+
+```sh
+curl http://localhost:8425/v1/chat/completions \
+  -H "Content-Type: application/json" \
+  -d '{"model": "Qwen/Qwen2.5-0.5B-Instruct", "messages": [{"role": "user", "content": "What is the weather in Paris?"}], "tools": [{"type": "function", "function": {"name": "get_weather", "description": "Get the current weather for a city.", "parameters": {"type": "object", "properties": {"city": {"type": "string", "description": "The city'"'"'s name"}}, "required": ["city"]}}}]}'
+```
+
+One run of `caldrix serve Qwen/Qwen2.5-0.5B-Instruct --backend cpu` answered (as the server sent it):
+
+```text
+{"choices":[{"finish_reason":"tool_calls","index":0,"message":{"content":null,"role":"assistant","tool_calls":[{"function":{"arguments":"{\"city\": \"Paris\"}","name":"get_weather"},"id":"call_0","type":"function"}]}}],"created":1797577907,"id":"chatcmpl-1","model":"Qwen/Qwen2.5-0.5B-Instruct","object":"chat.completion","usage":{"completion_tokens":19,"prompt_tokens":180,"total_tokens":199}}
+```
+
+- `tools` is an array of up to 64 functions, `{"type": "function", "function": {"name", "description",
+  "parameters"}}`; each tool's keys reach the template in the order they were sent. `strict` may be absent,
+  `null`, `false` or `true` (the answer is held to the tools anyway, see below); `strict: true` with
+  `"tool_constraint": false` is a `400` (`tools[0].function.strict: true cannot be used with
+  "tool_constraint": false`). A bad list is a `400` at `tools` naming the place, for example
+  `tools[1].name: "a" is declared twice`.
+- A model whose chat template takes no tools refuses them with a `400` at `tools`:
+  `tools: this model's chat template has no tool support`, or `tools: this model's tool call format is not
+  supported yet: …` when the template writes a call in a form the server cannot read. A request without
+  tools is served as before.
+- `tool_choice`: absent, `null` or `"auto"` reads the answer for calls; `"none"` writes the tools into the
+  prompt, reads nothing and holds the answer to nothing. `"required"` makes the answer start inside a call
+  to one of the tools; `{"type": "function", "function": {"name": "get_weather"}}` makes it start inside a
+  call to that tool, and the rest of the answer may call only it (a name that is not a declared tool is a
+  `400`: `tool_choice names "N", which is not a declared tool`). Any `tool_choice` but `"none"` without
+  tools is a `400` (`tool_choice needs tools`).
+- `tool_constraint`: absent, `null` or `true` holds the answer to the tools (the tool constraint, below);
+  `false` reads the answer for calls without holding it to anything, and then `"required"` and a named
+  function are a `400` (`tool_choice "required" needs the tool constraint`, `tool_choice naming a tool needs
+  the tool constraint`). It must be a boolean, and needs tools (`tool_constraint needs tools`).
+- `parallel_tool_calls` may be absent, `null` or `true`; an answer may hold several calls.
+- A conversation's later turns send the earlier calls back: an assistant message with `tool_calls` (each
+  `{"id", "type": "function", "function": {"name", "arguments"}}`, `arguments` the JSON text of an object)
+  and `content` `null` or absent, then a `{"role": "tool", "tool_call_id", "content"}` message with the
+  result.
+- Refused with tools, for now: `stop` while calls are read (a `400` at `stop`: `stop cannot be used with
+  tools yet`; with `tool_choice` `"none"` it is accepted); tools on `/v1/completions` (`tools is a
+  /v1/chat/completions field`); and tools on a server whose model takes images (`tools are not supported
+  on a model that takes images yet`).
+
+The answer's `message` carries the text outside the calls as `content` (`null` when the answer is only
+calls) and the calls as `tool_calls`, each `{"id": "call_0", "type": "function", "function": {"name",
+"arguments"}}`, `arguments` the call's object as JSON text, its keys in the model's order. `finish_reason`
+is `tool_calls` when at least one call was read and the answer did not end by `max_tokens` (then it stays
+`length`). A block that looked like a call and was not one (a tool that was not declared, arguments that
+are not an object, a block left open) stays in `content`, and the choice's `tool_call_errors` names it,
+for example `tool call 1 was left as text: "rm_rf" is not a declared tool`; the field is present only
+when it names something. 
+
+**The tool constraint.** With tools and `tool_choice` `"auto"`, `"required"` or a named function, each
+generated token is picked only among those that keep the answer readable: a call, once its opening is
+written, is a JSON object naming a declared tool with arguments that match that tool's `parameters`,
+followed by the closing; the text around calls is free. The constraint reads a subset of JSON Schema; a
+tool whose `parameters` falls outside it is a `400` at `tools`, for example `tools: tool "r" cannot be held
+to its parameters: unsupported schema keyword "$ref"; "tool_constraint": false runs it unconstrained`.
+`parameters` absent or `{}` is read as an object with any keys. It does not hold what `max_tokens` cuts (a
+call cut by the limit stays in `content` and the finish is `length`), nor a call past 64 KiB, which is left
+as text. The constraint runs on the single-stream engine: a server started with batching refuses it with a
+`400` at `tools` (`tools: the tool constraint runs on the single-stream engine and this server is batched;
+send "tool_constraint": false, or serve with --max-batch 1`). The first constrained request after a model
+loads also reads its vocabulary once, which adds to that request's time.
+
+Streaming, text arrives in content deltas as without tools; each call arrives whole in one chunk,
+`{"delta": {"tool_calls": [{"index": 0, "id", "type": "function", "function": {"name", "arguments"}}]}}`,
+`index` counting calls from 0; the final chunk carries `finish_reason` and `tool_call_errors`. With
+`"return_token_ids": true` a call's chunk carries its tokens' ids, so the stream's ids are every generated
+token's; a non-streaming answer's `token_ids` lists them all in order.
+
 ## `POST /v1/completions`
 
 The OpenAI Completions API. `prompt` is a string or an array of token ids; `messages` is refused here.
@@ -384,7 +459,8 @@ only when it is absent, `null` or at the neutral value shown:
 - `presence_penalty`, `frequency_penalty`, `top_logprobs`: `0`
 - `best_of`: `1`
 - `logprobs`: `false` or `0`
-- `logit_bias`: `{}`; `tools`: `[]`; `tool_choice`: `"none"`
+- `logit_bias`: `{}`
+- `parallel_tool_calls`: `true`
 - `response_format`: `{"type": "text"}`
 - `reasoning_effort`: accepted only when absent or `null`
 

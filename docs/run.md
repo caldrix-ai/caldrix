@@ -7,7 +7,7 @@
 ## Usage
 
 ```text
-caldrix run <model> [-p PROMPT] [-i IMAGE]... [--system TEXT|@FILE] [--max-tokens N] [--ctx N] [--backend auto|hip|metal|nvidia|cpu] [--plain]
+caldrix run <model> [-p PROMPT] [-i IMAGE]... [--system TEXT|@FILE] [--tools @FILE] [--tool-choice auto|none|required|NAME] [--tool-constraint on|off] [--max-tokens N] [--ctx N] [--backend auto|hip|metal|nvidia|cpu] [--plain]
     [--draft-model DIR|ALIAS|REPO] [--temperature T] [--top-k N] [--top-p P] [--min-p M] [--repetition-penalty R] [--seed N]
     [serving flags]
 caldrix run <pipeline> -p PROMPT -o OUT.png [--size WxH] [--seed N] [--backend auto|cpu|metal] [serving flags]
@@ -61,6 +61,61 @@ prompt is sent as plain text.
 
 With `--backend auto` (the default) one more stderr line names the lane chosen, for example
 ``caldrix: backend cpu (auto; `caldrix doctor` shows why)``.
+
+## Tools
+
+`--tools @FILE` gives the model a list of tools it may call, for one answer (`-p`):
+
+```sh
+caldrix run Qwen/Qwen2.5-0.5B-Instruct --backend cpu -p "What is the weather in Paris?" --tools @weather.json
+```
+
+`weather.json` is a JSON array of tools, each an object with a `name`, an optional `description` and optional
+`parameters` (a JSON Schema object):
+
+```json
+[{"name":"get_weather","description":"Get the current weather for a city.","parameters":{"type":"object","properties":{"city":{"type":"string","description":"The city's name"}},"required":["city"]}}]
+```
+
+On a Linux x86-64 machine this printed, on stdout, an empty line (the answer had no text of its own) and then:
+
+```text
+{"id":"call_0","name":"get_weather","arguments":{"city": "Paris"}}
+```
+
+- The model's own chat template writes the tools into the prompt, and `caldrix` reads the calls out of the
+  answer. Each call is one JSON line on stdout after the answer's text, with an `id` counted from `call_0`.
+  `caldrix` runs no tool: the caller does, and what it does with the result is its own.
+- With `--json`, the line gains `tool_calls` and `tool_call_errors`, and `finish` is `tool_calls` when the
+  model stopped by itself after calling a tool.
+- The answer is held to the tools (the tool constraint): once the model opens a call, each token is picked
+  only among those that keep it a call to a tool in the list, with arguments that match that tool's
+  `parameters`. The text around calls is free, and a call cut by `--max-tokens` or longer than 64 KiB is
+  not held. The constraint reads a subset of JSON Schema: a tool whose `parameters` it cannot read is
+  refused (`--tools: tool "r" cannot be held to its parameters: unsupported schema keyword "$ref";
+  --tool-constraint off runs it unconstrained`); `parameters` absent or `{}` is any object.
+- `--tool-constraint off` reads the calls without holding the answer to anything; check the arguments
+  before use then. The constraint runs on the single-stream engine: a batched run refuses it
+  (`--tools: the tool constraint runs on the single-stream engine and this run is batched; pass
+  --tool-constraint off or --max-batch 1`). Its first use reads the model's vocabulary once, which adds
+  to that answer's time.
+- A call the model wrote that cannot be read (JSON that does not parse, a name the list lacks) stays in the
+  answer's text, and stderr says why (`caldrix: tool call 1 was left as text: …`, the calls counted from 1
+  there). A call cut off by `--max-tokens` stays in the text too, with no line on stderr.
+- A tool in the file is `{"name", "description", "parameters"}` (only the name is required), or that object
+  wrapped as `{"type": "function", "function": {…}}`.
+- Two forms of call are read: one JSON object with a `name` and its arguments, between the model's call
+  tags (Qwen and Hermes templates) or bare. A model whose template takes no tools is refused
+  (`this model's chat template has no tool support`), as is one whose calls take another form
+  (`this model's tool call format is not supported yet`).
+- `--tool-choice none` sends the tools, reads no call and holds the answer to nothing; `auto` is the
+  default. `required` makes the answer start inside a call to one of the tools; any other value names a
+  tool, and the answer starts inside a call to it and may call only it (`--tool-choice names "N", which is
+  not a declared tool` otherwise). Both need the constraint (`--tool-choice required needs the tool
+  constraint`).
+- At most 64 tools, and a file of at most 256 KiB.
+- `--tools` needs `-p` (the chat prompt takes no tools yet) and is refused with `--raw`, with `-i` and for
+  a vision model.
 
 ## Chat
 
@@ -266,6 +321,9 @@ file rounded those weights to F16. No sound quality or speed is claimed.
 | `--frames-out FILE` | a speech model only: also write the codec frames as JSON | none |
 | `--size WxH` | an image pipeline only: the image's width and height, each a multiple of 16 | `1024x1024` |
 | `-i IMAGE`, `--image IMAGE` | attach a PNG or JPEG file to the first message; repeatable, up to 8 ([Images](#images)) | none |
+| `--tools @FILE` | with `-p`: the tools the model may call, a JSON array in `FILE` ([Tools](#tools)) | none |
+| `--tool-choice auto\|none\|required\|NAME` | with `--tools`: `none` reads no call from the answer; `required` or a tool's name forces a call | `auto` |
+| `--tool-constraint on\|off` | with `--tools`: hold the answer to the tools ([Tools](#tools)) | `on` |
 | `--max-tokens N` | stop after `N` new tokens (a positive integer) | until the end-of-sequence token or a full context; from v0.1.2, 256 tokens for a model without a chat template |
 | `--ctx N` | the compiled context length, in tokens | `2048` |
 | `--backend auto\|hip\|metal\|nvidia\|cpu` | the lane: AMD GPU, Apple GPU, NVIDIA GPU or CPU | `auto`: the first usable of `metal`, `hip`, `cpu`; ahead of `hip` and `cpu`, an NVIDIA GPU for a dense Llama, Qwen3 or Qwen2 model in a local directory that fits its free memory ([doctor.md](doctor.md#nvidia)) |

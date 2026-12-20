@@ -20,10 +20,13 @@ from a dense checkpoint at the f32 plan, an MLX one or a GGUF file in the kinds 
 (`Raon1MiniForCausalLM`) on the `cpu` lane alone, at the f32 plan with its routed experts read as stored (mxfp8)
 ([What the import refuses](#what-the-import-refuses)). Gemma 4 E2B (`Gemma4ForConditionalGeneration`, as text
 only, and `Gemma4ForCausalLM`) runs on the `cpu` lane alone, at the f32 plan, from a dense checkpoint or kept
-compressed from the MLX checkpoint `JANGQ-AI/gemma-4-E2B-it-qat-JANG_4M`
+compressed from the MLX checkpoint `JANGQ-AI/gemma-4-E2B-it-qat-JANG_4M`, and Gemma 4 E4B, 12B (`Gemma4UnifiedForConditionalGeneration`
+and `Gemma4UnifiedForCausalLM`), 31B and 26B-A4B from an MLX checkpoint alone, of which
+`JANGQ-AI/gemma-4-E4B-it-qat-JANG_4M`, `JANGQ-AI/gemma-4-12B-it-JANG_4M`, `lmstudio-community/gemma-4-12B-it-MLX-4bit`,
+`lmstudio-community/gemma-4-12B-it-MLX-8bit`, `JANGQ-AI/Gemma-4-31B-it-JANG_4M` and `JANGQ-AI/Gemma-4-26B-A4B-it-JANG_4M` are the ones that have run
 ([What the import refuses](#what-the-import-refuses)). Inkling 2 Mini (`Inkling2LoopForConditionalGeneration`, as
-text only) runs on the `cpu` lane alone, at the f32 plan, its expert stacks kept as stored
-([What the import refuses](#what-the-import-refuses)). GPT-2 (`GPT2LMHeadModel`) runs on the `cpu` and `metal` lanes and
+text only) runs on the `cpu` lane alone, at the f32 plan, its expert stacks kept as stored, and so do its JANGH
+bundle, its routed experts at 2 and 3 bits, and its JANGHT bundle, its routed experts JANGT, JANGH and NVFP4 ([What the import refuses](#what-the-import-refuses)). GPT-2 (`GPT2LMHeadModel`) runs on the `cpu` and `metal` lanes and
 in the browser on both tiers, at the f32 plan and for completion only ([What the import refuses](#what-the-import-refuses)).
 Phi-3 (`Phi3ForCausalLM`) runs on the `cpu` and `metal` lanes, from a dense checkpoint with no rope scaling;
 Phi-3-mini-128k, Phi-3.5-mini and Phi-4-mini, which set `longrope`, run on the `cpu` and `metal` lanes, each up to
@@ -35,12 +38,34 @@ WebGPU tier ([What the import refuses](#what-the-import-refuses)).
 OPT (`OPTForCausalLM`) runs on the `cpu` and `metal` lanes and in the browser on both tiers (WebGPU on software adapters and on one Apple M1 Max's adapter),
 at the f32 plan and for completion only, from its torch pickle weights ([Torch pickle weights](#torch-pickle-weights),
 [What the import refuses](#what-the-import-refuses)).
-Pythia (`GPTNeoXForCausalLM`) runs on the `cpu` lane and in the browser on both tiers (WebGPU on software adapters
-only), at the f32 plan and for completion only, from its safetensors weights; the `metal` lane takes it by
-`--backend metal` alone, built and not yet run on a Mac ([What the import refuses](#what-the-import-refuses)).
-Qwen4-35B-A3B (`Qwen4MoeForConditionalGeneration`, as text only) runs on the `cpu` lane alone, from the published
+Pythia (`GPTNeoXForCausalLM`) runs on the `cpu` and `metal` lanes and in the browser on both tiers (WebGPU on
+software adapters and on one Apple M1 Max's adapter), at the f32 plan and for completion only, from its safetensors
+weights ([What the import refuses](#what-the-import-refuses)).
+GPT-Neo (`GPTNeoForCausalLM`) runs on the `cpu` and `metal` lanes and in the browser on both tiers (WebGPU on
+software adapters and on one Apple M1 Max's adapter), at the f32 plan and for completion only, on prompts past its
+256-token local window (the longest that has run is 1,000 tokens, 400 on the `metal` lane; its context is capped at
+2,048), from its safetensors or torch pickle weights ([Torch pickle weights](#torch-pickle-weights), [What the import refuses](#what-the-import-refuses)).
+Phi (`PhiForCausalLM`: `microsoft/phi-1`, `microsoft/phi-1_5` and `microsoft/phi-2`) runs on the `cpu` lane alone, at the f32
+plan and for completion only, from its safetensors weights (phi-2's in two shards), and from a Phi GGUF file on the `cpu`
+lane alone ([What the import refuses](#what-the-import-refuses)).
+SmolLM3 (`SmolLM3ForCausalLM`: `HuggingFaceTB/SmolLM3-3B` and `HuggingFaceTB/SmolLM3-3B-Base`) runs on the `cpu` and `metal`
+lanes, at the f32 plan, from its safetensors weights in two shards, the 3B as a chat model and Base for completion (on the
+`metal` lane only the 3B has run), and from a SmolLM3 GGUF file on the `cpu` lane alone ([What the import refuses](#what-the-import-refuses)).
+BLOOM (`BloomForCausalLM`: `bigscience/bloom-560m`, `bigscience/bloomz-560m`, `bigscience/bloom-1b1` and `bigscience/bloom-1b7`) runs on
+the `cpu` and `metal` lanes, at the f32 plan and for completion only, up to its 2,048 tokens, from its safetensors weights (on the `metal`
+lane only `bigscience/bloomz-560m` has run), and no BLOOM checkpoint fits a browser tier at f32, so nothing of it has generated in a browser. Its weights' licence, `bigscience-bloom-rail-1.0`, is use-restricted: read it
+before you use a BLOOM checkpoint ([What the import refuses](#what-the-import-refuses)).
+Qwen4-35B-A3B (`Qwen4MoeForConditionalGeneration`, as text only) runs on the `cpu` lane, from the published
 Q4_K_M split GGUF set `ggml-org/Qwen4-35B-A3B-GGUF`, in `caldrix run --backend cpu` and `caldrix serve` (one
-request at a time), at up to 2,560 tokens ([What the import refuses](#what-the-import-refuses)).
+request at a time), at up to 2,560 tokens ([What the import refuses](#what-the-import-refuses)); on a Mac, an
+explicit `--backend metal` takes the same set (on one M1 Max, `caldrix run` and `caldrix serve` were token-exact on short prompts; on a
+2,324-token prompt at `--ctx 2560` both failed in some runs with a Metal command-buffer error), and `--backend auto` never
+picks that lane for it. In the browser the wasm tier runs a Qwen4 GGUF file that fits one wasm32 memory, and a split
+GGUF set named by its first part: in a browser that has several weight memories a split set, the published one
+included, is read with its experts on demand (the experts a step needs are read from the set's files, or from the browser's cache of them, into an
+expert cache), at a context of at most 2,560 tokens. Run at the desk, in headless Chromium alone, from a stand-in Hub
+on the same machine: the published set gave the reference's 16 greedy tokens, tokens only
+([Qwen4 in the browser](#what-the-import-refuses)). The WebGPU tier refuses it.
 FLUX.2 klein 4B, an image pipeline, makes images
 from a prompt on the `cpu` and `metal` lanes ([Image pipelines](#image-pipelines)).
 
@@ -236,6 +261,8 @@ Quantized safetensors checkpoints are covered in
 - FP8 checkpoints and every other quantization method are refused by name, before any weight file is
   downloaded. The exceptions are Raon-1-mini's mxfp8 routed experts, read in place on the `cpu` lane, and Inkling 2
   Mini's modelopt checkpoint, its expert stacks kept as stored (NVFP4 with a per-expert scale, and MXFP8) on the
+  `cpu` lane, its JANGH bundle, its routed experts JANGH at 2, 3 or 4 bits kept as stored on the `cpu` lane, and its
+  JANGHT bundle, its routed experts JANGT at K 2.5 or 3, JANGH at 2, 3 or 4 bits and NVFP4 kept as stored on the
   `cpu` lane ([What the import refuses](#what-the-import-refuses)).
 
 ## GGUF files of a Hugging Face repo
@@ -419,6 +446,9 @@ a load.
   and the server, not in the browser.
 - The file must be the zip form current torch versions write, its entries stored uncompressed; the older
   stream form is refused. A file saved from a module's own `state_dict()` with its metadata is refused.
+- A bool tensor (GPT-Neo's stored attention masks, in the TinyStories repos) is listed for its shape alone and
+  its bytes are never read: it is admitted only under the mask's own name and shape, which the import skips,
+  and one under any other name refuses the file by name.
 - Converting or quantizing a pickle-only model to a GGUF file is refused by name.
 
 
@@ -454,7 +484,7 @@ A gated repo needs its terms accepted on the Hub with your account, then `HF_TOK
 `Qwen2ForCausalLM`, `Qwen3ForCausalLM`, `Qwen3MoeForCausalLM`, `Qwen3_5ForCausalLM`,
 `Qwen3_5ForConditionalGeneration` (text only), `Idefics3ForConditionalGeneration` (the CPU lane only),
 `NemotronHForCausalLM` (below), `Raon1NanoForCausalLM` (below), `Raon1MiniForCausalLM` (below),
-`Gemma4ForConditionalGeneration` (text only, below), `Gemma4ForCausalLM` (below), `GPT2LMHeadModel` (below), `Phi3ForCausalLM` (below), `OPTForCausalLM` (below) and `GPTNeoXForCausalLM` (below)
+`Gemma4ForConditionalGeneration` (text only, below), `Gemma4ForCausalLM` (below), `GPT2LMHeadModel` (below), `Phi3ForCausalLM` (below), `OPTForCausalLM` (below), `GPTNeoXForCausalLM` (below), `GPTNeoForCausalLM` (below), `PhiForCausalLM` (below), `SmolLM3ForCausalLM` (below) and `BloomForCausalLM` (below)
 (`MistralForCausalLM` is accepted, not verified on hardware), or `Qwen3_5MoeForCausalLM` or
 `Qwen3_5MoeForConditionalGeneration` (text only) in an MLX checkpoint alone
 ([Quantized safetensors checkpoints](#quantized-safetensors-checkpoints)).
@@ -604,7 +634,12 @@ Every other architecture is refused by name. Within those, the import refuses:
   `Q8_0` and its n-gram table `IQ4_NL`) on the `cpu` lane, resident at the f32 plan, in `caldrix run --backend cpu`
   and `caldrix serve`, one request at a time. `--backend auto` takes the first usable lane, so on a Linux machine
   with a usable AMD GPU it is refused there in the one wording below; pass `--backend cpu`. The `cpu` lane builds for
-  Linux only, so on a Mac the set does not run. Its n-gram table is
+  Linux only; on a Mac, `caldrix run --backend metal` and `caldrix serve --backend metal` take the set at the f32 plan,
+  in the same modes (on one M1 Max, `caldrix run` and `caldrix serve` gave the reference's tokens on two short prompts; on a
+  2,324-token prompt at `--ctx 2560` both failed in some runs with a Metal command-buffer error, and the runs that
+  completed gave the reference's tokens), and the fit judges it against the Metal
+  device's recommended working set; `--backend auto` on a Mac refuses it in the one wording with the hint to pass
+  `--backend metal`. Its n-gram table is
   read a row at a time from the file and never held in memory, and `caldrix` checks before any download that the
   rest fits: 26,598,388,224 bytes at the default 2,048-token context and 27,270,158,848 bytes at 2,560 (the
   verification files' desk record of the Qwen4 indexer has these figures and the readings beside them). The context
@@ -621,11 +656,59 @@ Every other architecture is refused by name. Within those, the import refuses:
   log-probability of each other; at every step where its top choice leads by at least 1.0, Inferno made the same
   choice. No speed is claimed. Refused by name, in one wording (`Qwen4
   (Qwen4MoeForConditionalGeneration) is not in this release`), before any weight is downloaded: every other lane
-  (`metal`, `hip`, `nvidia`), the browser's two tiers, `caldrix pool`, `--weight-budget`, batching, speculative
+  (`hip`, `nvidia`, and `metal` under `--backend auto`), `caldrix pool`, `--weight-budget`, batching, speculative
   decoding, an image, a safetensors checkpoint (the original weights among them), a GGUF set in any other quant,
-  and a context past its cap.
-- Gemma 4 (`Gemma4ForConditionalGeneration`, read as text only, and `Gemma4ForCausalLM`) anywhere but the `cpu`
-  lane, and at any size but E2B's: E4B, 12B (`gemma4_unified`), 31B and 26B-A4B are refused as not in this release,
+  and a context past its cap. In the browser the wasm tier runs a `qwen4exp` GGUF file whose weights, and the
+  largest tensor it builds while loading, fit one wasm32 memory (4,294,967,296 bytes), at the f32 plan, with a
+  context of at most 2,560 tokens: the package's browser tests run three tiny test files with random weights on it
+  in headless Chromium, each giving its reference's tokens exactly. A `qwen4exp` split GGUF set is read the same
+  way, named by its first part (`<stem>-00001-of-<count>.gguf`, the `file` option): a repo offers a set only when
+  the listing has every part, each with its size and SHA-256, and naming the first part of a set the listing lacks a
+  part of is refused naming that part, and naming a later part is refused naming the first, before anything is
+  downloaded and whatever else the repo offers. Every part's header is read by range first (the first part's judged
+  alone, its `split.count` held to the number of parts the listing names, before any other is asked for, a set's
+  headers together at most 256 MiB). On a page without several weight memories, or with `memory: "single"`, a set
+  whose weights fit one wasm32 memory is then downloaded whole, in order, held to each part's listed size and
+  SHA-256 and kept in the browser's cache on its own. Every split `qwen4exp` set, whatever its size, is read with
+  its routed experts on demand when the page has several weight memories and the load does not ask for one (the
+  package's browser tests run a small three-part test set, random weights, this way by its repo id in headless
+  Chromium, by ranges alone, giving its references' tokens exactly, and a second visit requests no range of any
+  part; the published Q4_K_M set, which does not fit one memory, is read only this way): the weights that are not experts are placed in the weight memories, and the experts a step needs are read
+  by range from the set's files (from the browser's cache when the range was read before, kept under the commit's
+  own addresses; no byte read this way, the resident weights' included, is held to the listing's SHA-256, so a
+  corrupt or swapped file can give wrong tokens with no refusal) into an expert cache in the rest of the weight
+  memories, whose size the `expertCacheBytes` load
+  option sets (by default what the memories leave, at most every expert; any split `qwen4exp` set read this way
+  takes it). Only a split `qwen4exp` set is read this way; a single GGUF file stays one resident load. The context is Qwen4's own cap, 2,560 tokens. A cache that
+  cannot hold the experts of one step is refused at load, by name (`expertCacheBytes N holds M expert slots of B
+  bytes, fewer than the K experts one step reads: give it at least L bytes`, or, with no `expertCacheBytes`, `the
+  weight memories' room beside the resident weights holds M expert slots of B bytes, fewer than the K experts one
+  step reads`). What ran, at the desk only, in headless Chromium 153 over a kept profile, with a stand-in Hub on the
+  same machine serving the published set's three parts: `Caldrix.load` by repo id on the wasm tier with
+  `maxContext` 2,560 and an expert cache of 7,247,757,312 bytes (4,096 slots), 16 greedy tokens of the CPU lane's
+  reference prompt, equal to its reference's, tokens only (the first two attempts were refused, at load and at
+  placement, by faults since fixed; the record of the browser gate, its entry 160). Not run: the WebGPU
+  tier (it refuses a Qwen4 file or set), a second visit over the kept cache, a real network, any step's logits, a
+  repeat, another browser, a Mac or the default expert cache size (the run named `expertCacheBytes`). No speed is
+  claimed. A set the page cannot read this way, or a single file that
+  does not fit one wasm32 memory, is refused after every part's header is read and before any weight is downloaded,
+  in Qwen4's wording (`gguf: Qwen4 (Qwen4MoeForConditionalGeneration) runs in the browser on the wasm tier only from
+  one GGUF file whose weights fit one wasm32 memory (4,294,967,296 bytes), or from one split GGUF set named by its
+  first part: this set's weights are … bytes; a split set whose weights do not fit one memory is read with its
+  routed experts on demand (the published Q4_K_M set's alone are 18,119,393,280 bytes, past the wasm tier's
+  17,179,869,184 bytes of weight memories), which needs a page with multi-memory and a load that does not ask for
+  memory "single"`): a split set refused this way is read on demand in a browser with multi-memory, by a load
+  that does not pass `memory: "single"`. A part's header handed to the host as one file is refused by its split keys: the first part of a
+  `qwen4exp` set in the same wording (`…: this file is part 1 of a 3-part set, and a set is read through its first
+  part with every part's header; …`), any other part, a later part naming no architecture among them, as a part of
+  a split set (`gguf: this file is part 2 of a 3-part split set (its header's split.count is 3): the browser reads a
+  split set for Qwen4 (qwen4exp) alone, named by its first part, and every other model from one GGUF file`). The
+  WebGPU tier has none of Qwen4's kernels and refuses any `qwen4exp` file or set in the one wording; `backend:
+  "auto"` then takes the wasm tier.
+- Gemma 4 (`Gemma4ForConditionalGeneration`, read as text only, and `Gemma4ForCausalLM`, and the 12B's
+  `Gemma4UnifiedForConditionalGeneration` and `Gemma4UnifiedForCausalLM`) anywhere but the `cpu` lane, and at any
+  size but E2B's, E4B's, 12B's, 31B's and 26B-A4B's: a dense E4B, 12B, 31B or 26B-A4B checkpoint is refused by
+  name, a compressed-tensors 12B checkpoint by name as not in this release,
   and any other shape as one no record holds, from `config.json` before any weight file is downloaded. E2B runs
   there resident at the f32 plan, its per-layer embedding table held as stored (which `caldrix`'s fit of a local
   directory counts); its media towers are dropped unread, and a request carrying an image or audio is refused by
@@ -634,14 +717,62 @@ Every other architecture is refused by name. Within those, the import refuses:
   the MLP and per-layer projections affine 4-bit, group 32, f16 scales) the engine gave the 16 greedy tokens of
   transformers' own Gemma 4 class at f32 on one prompt, and `caldrix run --backend cpu` and one `caldrix serve`
   chat request on each gave its first 8 and stopped at its 9th, the model's end-of-turn token; those runs were from
-  local directories. Looked up on the Hub before download, a repository is sized from what the model index records
+  local directories. JANG_4M is the one E4B checkpoint that has run (`JANGQ-AI/gemma-4-E4B-it-qat-JANG_4M`, kept compressed in the same
+  kinds; another E4B MLX conversion follows the rule E2B's does, kept compressed with a variant a `cpu` record holds and
+  expanded in memory at load otherwise, none having run): the engine gave the 16 greedy tokens of a reference run a layer at a time at f32, with no whole-class
+  comparison (the class does not fit that desk), and `caldrix run --backend cpu` and one `caldrix serve` chat request
+  gave its first 8 and stopped at its 9th. caldrix's `needed` for it at the default context, 20.51 GiB, was over every
+  peak measured (16.6 GiB for `caldrix run`, 16.5 GiB for `serve`); a variant off the recorded list expands and needs 45.6
+  GiB, so it is refused on a machine with less memory than that (the desk's 26 GiB). 31B runs from an MLX
+  checkpoint alone, of which `JANGQ-AI/Gemma-4-31B-it-JANG_4M` is the one that has run, kept compressed (attention
+  projections affine 8-bit, the MLP projections and the token embedding, which is also its tied head, affine 4-bit,
+  group 64, f16 scales; its `config.json` misstates the MLP projections and the token embedding as 8-bit, group 32, and its `jang_config.json` is read so that each module is
+  read as its tensors store it): the engine gave the 16 greedy tokens of a reference run a layer at a time at f32,
+  with no whole-class comparison (the class does not fit that desk; the reference was proved against the class on
+  the checkpoint cut to its first 6 layers), and `caldrix run --backend cpu` and one `caldrix serve` chat request
+  gave its first and stopped at its second, the end-of-turn token. caldrix's `needed` for it at the default context,
+  30.0 GiB, was over every peak measured (25.2 GiB for `caldrix run` and for `serve`). 26B-A4B, the mixture of
+  experts (128 experts, top 8, beside a dense MLP on every layer), runs from an MLX checkpoint alone, of which
+  `JANGQ-AI/Gemma-4-26B-A4B-it-JANG_4M` is the one that has run, kept compressed (attention, MLP and router projections
+  affine 8-bit, the expert stacks and the token embedding, which is also its tied head, affine 4-bit, group 64, f16
+  scales; its `config.json` misstates the 4-bit modules as 8-bit, group 32, and its `jang_config.json` is read so that
+  each module is read as its tensors store it), its experts resident (a streamed load is refused by name) and on the
+  `x86-64-v3` row (an `x86-64-v2` row refuses its f16-scaled expert stacks by name): the engine gave the 16 greedy
+  tokens of a reference run a layer at a time at f32, every expert it selected equal to the reference's (a tie between
+  two experts' router scores goes to the lower expert number), with no whole-class comparison (the class does not fit
+  that desk; the reference was proved against the class on the checkpoint cut to its first 6 layers), and `caldrix run
+  --backend cpu` and one `caldrix serve` chat request gave its first 8 and stopped at its 9th, the end-of-turn token.
+  caldrix's `needed` for it at the default context, 18.6 GiB, was over every peak measured (16.1 GiB for `caldrix run`,
+  16.2 GiB for `serve`). 12B (`gemma4_unified`: 48 layers, its full layers' keys reused as values) runs from an
+  MLX checkpoint alone, of which three have run, each kept compressed: `JANGQ-AI/gemma-4-12B-it-JANG_4M` (attention
+  projections affine 8-bit, the MLP projections affine 4-bit, group 32, f16 scales; its token embedding, which is
+  also its tied head, stored f16 and held at f32; its `jang_config.json` is read and held to its config and
+  tensors), `lmstudio-community/gemma-4-12B-it-MLX-4bit` and `lmstudio-community/gemma-4-12B-it-MLX-8bit` (every
+  projection and the token embedding, its tied head read from the embedding's blocks, affine 4-bit and 8-bit
+  respectively, group 64, bf16 scales). JANG_4M's norm weights and six of its 48 per-layer scalars are not those of
+  `google/gemma-4-12B-it` (of 42,496 values read from 13 of its norm tensors, 11,377 differ, the largest by 4.0), so
+  it is not presented as a quantization of google's 12B; its check compared the engine with the reference on
+  JANG_4M's own weights. LM Studio's two builds store google's norm weights and scalars unchanged. On each the engine gave the 16 greedy tokens of a reference run a layer at
+  a time at f32 on the 12B's own classes, with no whole-class comparison (the class does not fit that desk; the
+  reference was proved against the class on the JANG_4M checkpoint cut to its first 6 layers), and `caldrix run
+  --backend cpu` and one `caldrix serve` chat request gave JANG_4M's first 12, the 4-bit's first 8 and the 8-bit's
+  first, each then stopping at the end-of-turn token. A known behaviour, not fixed in this release: JANG_4M's
+  template leaves the model's empty thinking channel to the reply, so its reply opens with it, and `caldrix run` and
+  `caldrix serve` print it as the text `thought` and a newline before the answer; LM Studio's templates put that
+  channel in the prompt, so their replies open with the answer. caldrix's `needed` at the default context was over
+  every peak measured: for JANG_4M 20.8 GiB (19.9 GiB for `caldrix run`, 20.1 GiB for `serve`), for the 4-bit
+  12.3 GiB (9.1 GiB for `caldrix run` and for `serve`), for the 8-bit 18.3 GiB (14.5 GiB for `caldrix run`, 14.7 GiB
+  for `serve`). For E4B, 12B, 31B and 26B-A4B the rule for another
+  MLX conversion is the same: a checkpoint of the same shape whose variants are all ones a `cpu` record holds is
+  admitted and built, and only the repositories named above are recorded as having run. Looked up on the Hub before download, a repository is sized from what the model index records
   of its safetensors headers (the per-layer table as stored and the weights the import keeps), which gives the same
   figure as the directory of those files (tested on the recorded headers, not run from the Hub); an MLX one whose
   table the index does not record is refused as one whose size `caldrix` cannot judge and is not listed as
   runnable.
   Another MLX conversion of E2B with a variant no `cpu` record holds is expanded in memory at load, provided its
   token embedding, per-layer embedding table and per-layer gate matrices are stored dense (one that quantizes them
-  is refused by name, below); none has run.
+  is refused by name, below); none has run. Another MLX conversion of 26B-A4B with a variant no `cpu` record holds
+  is refused by name, naming the first tensor stored in that form and the form; its experts are never expanded.
   No error bound and no speed are claimed for it. Every other lane (the browser's two tiers included),
   `--dtype bf16`, `--weight-budget`, batched serving, speculative decoding and a GGUF file of it are refused by
   name.
@@ -650,7 +781,7 @@ Every other architecture is refused by name. Within those, the import refuses:
   scale, and MXFP8) and every other tensor at f32. Its vision tower and its native drafter (`mtp.safetensors`) are
   never read, the experts' declared activation quantization is not applied (activations are computed at f32), and a
   request carrying an image is refused by name. A desk reading and not a hardware run: on
-  `thinkingmachines/Inkling-2-Mini`, the one checkpoint that has run, the engine gave the 16 greedy tokens of
+  `thinkingmachines/Inkling-2-Mini`, the one checkpoint in those forms that has run, the engine gave the 16 greedy tokens of
   transformers' own class at f32 (driven one layer at a time by a house harness) on one prompt at a context of 64,
   at `x86-64-v3`, and `caldrix run --backend cpu` and one `caldrix serve` chat request at a context of 2048 gave the
   same 16; those runs were from a local directory, and nothing was run from the Hub. The engine's choice of experts
@@ -661,15 +792,47 @@ Every other architecture is refused by name. Within those, the import refuses:
   every measured peak was under `needed` at its run's context:
   `caldrix run` peaked 1.19 GB and one `caldrix serve` request 1.14 GB under its 23.0 GiB at a 2,048-token context,
   and the engine's gate 0.53 GB under its 22.2 GiB at a context of 64; that is one checkpoint and one prompt on one
-  host. Every other lane, `--dtype bf16`, `--weight-budget`, batched serving, speculative decoding and a
+  host.
+  Its JANGH bundle (a `jang_config.json` with `experts.kind` "jangh" beside its `config.json`) runs there too, kept
+  compressed: its routed experts JANGH at 2, 3 or 4 bits and its attention projections, embedding and head MLX affine
+  8-bit, group 64, as stored. A desk reading and not a hardware run, at `x86-64-v3`, from a local directory: on
+  `OsaurusAI/Inkling-2-Mini-JANGH2`, the one bundle that has run, the engine gave, twice, the 16 greedy tokens of a
+  house reference at f32 on one prompt at a context of 64, and `caldrix run --backend cpu` and one `caldrix serve`
+  chat request at a context of 2048 gave the same 16, every counted peak, net of the desk's own use, under `needed` at
+  its run's context (the peaks as measured, that use included, were over it). That reference is transformers' class
+  fed the bundle by house code, its experts decoded by a decoder of our own, so it is independent of the engine but
+  not of our reading of the format. The step logits are not flat (they step up between the third and fourth tokens),
+  and no error bound and no speed are claimed for them. The engine's choice of experts first differs from the
+  reference's where the reference's own choice was 7.45e-8 from a tie; the later differences are taken to follow from
+  it, which no run has tested. Not run with it: any other lane or row, context or prompt, a download from the Hub, a
+  comparison with the publisher's own runtime, and the two ways of feeding the reference's experts compared at the
+  model's size. A JANGH bundle with 4-bit routed experts is admitted by the JANGHT bundle's run below, and none has
+  run, tiny or real.
+  Its JANGHT bundle (a `jang_config.json` with format "jangtq2" and `experts.kind` "janght" beside its `config.json`)
+  runs there too, kept compressed: its routed experts JANGT at K 2.5 or 3, JANGH at 2, 3 or 4 bits and NVFP4 with a
+  per-expert scale, and its attention projections, embedding and head MLX affine 8-bit, group 64, as stored. A desk reading and not a hardware run, at
+  `x86-64-v3`, from a local directory: on `OsaurusAI/Inkling-2-Mini-JANGHT4.2`, the one bundle that has run, the
+  engine gave the 16 greedy tokens of a house reference at f32 on one prompt at a context of 64, and
+  `caldrix run --backend cpu` and one `caldrix serve` chat request at a context of 2048 gave the same 16, every
+  counted peak, net of the desk's own use, under `needed` at its run's context. That reference is transformers'
+  class fed the bundle by house code, each expert stack decoded by a decoder of our own, so it is independent of the
+  engine but not of our reading of the formats, and it is not the publisher's runtime. No error bound and no speed
+  are claimed. The engine's choice of experts was the reference's at every place compared. Its layers 20 to 23 hold
+  the only 4-bit JANGH stacks of a real checkpoint that have run; a 4-bit JANGH stack, in either bundle, is read
+  with the format's declared levels, and the publisher's own kernels compute two of those sixteen levels one f32
+  step apart, a difference no run has measured in tokens. Not run with it: any other lane or row (an `x86-64-v4`
+  row and an `aarch64` machine among them), context, prompt or thread count, a download from the Hub, the
+  `/v1/completions` route, a comparison with the publisher's own runtime, and the two ways of feeding the reference's experts
+  compared at the model's size.
+  Every other lane, `--dtype bf16`, `--weight-budget`, batched serving, speculative decoding and a
   sequence resumed past row 0 are refused by name, and so is every other Inkling 2 class; the browser's build does
   not read the class.
 - in an MLX conversion of Gemma 4, `.scales` stored beside the token embedding (the tied head), the per-layer
   embedding table or a layer's per-layer gate matrices (`per_layer_input_gate`, `per_layer_projection`): inferno
   reads those rows dense, as stored, on both routes, and the refusal names the tensor.
 - GPT-2 (`GPT2LMHeadModel`, such as `openai-community/gpt2` and `distilbert/distilgpt2`) anywhere but the `cpu`
-  and `metal` lanes and the browser's two tiers: it runs there at the f32 plan from a safetensors checkpoint stored in f32 or f16
-  (f16 widened exactly), and it is a completion model (it ships no chat template, so `caldrix run` completes the
+  and `metal` lanes and the browser's two tiers: it runs there at the f32 plan from a safetensors checkpoint stored in f32, f16 or bf16
+  (the half-precision ones widened exactly; no bf16 GPT-2 checkpoint has run), and it is a completion model (it ships no chat template, so `caldrix run` completes the
   prompt and `caldrix serve`'s chat route refuses it). Its context is capped at its `n_positions` (1024 for
   `openai-community/gpt2`), which is also its default context; a prompt plus `--max-tokens` past it is refused
   by name, never slid or cut. A desk reading and not a hardware run: on `openai-community/gpt2` the `cpu` lane gave
@@ -708,7 +871,12 @@ Every other architecture is refused by name. Within those, the import refuses:
   `--backend auto`'s choice on a Mac, the 4,080-token prompt, any context past 4,096 and `caldrix serve`). A GGUF
   file of them takes the `metal` lane only by an explicit `--backend metal` (built, not run) and `--backend auto`
   never chooses it there. `--dtype bf16` has not run on either lane.
-  The `hip` and `nvidia` lanes, the browser (the refusal names the weights' size against each tier), a
+  In the browser a longrope checkpoint is judged by the page's memory check on both tiers, its context capped at
+  4,096 as on the command line. Only two tiny generated longrope models (arithmetic, not a model) have run there, at
+  the desk, outside a browser, on both tiers; Phi-3-mini-128k, Phi-3.5-mini and Phi-4-mini are refused for memory on
+  the wasm tier, the first two pass the WebGPU tier's check, where they have not run, and Phi-4-mini is refused for
+  memory there too. A longrope GGUF file stays refused in the browser.
+  The `hip` and `nvidia` lanes, a
   `partial_rotary_factor` whose rotated width is not a whole even number of columns, a rope scaling other than
   `default` and `longrope`, the biases, an activation other than `silu`, a quantized Phi-3 checkpoint,
   `--weight-budget`, and converting or quantizing it to a GGUF file are refused by name.
@@ -772,11 +940,17 @@ Every other architecture is refused by name. Within those, the import refuses:
   is not per role: in the Q4 file Q5_K was the fused `attn_qkv` matrices' kind and Q6_K the head's and half the
   `ffn_down` matrices', so no kind ran in every role. On an adapter the browser reports as a software one, the
   WebGPU tier refuses every Phi-3 GGUF file by name, since Phi-3 has not run on one (below), and `backend: "auto"`
-  loads the wasm tier. Refused by name on both
-  tiers before any weight is fetched: a Phi-3 checkpoint directory (its 7,642,159,104 bytes of bf16 weights are past
-  one wasm memory; the refusal names the Q4 file), a GGUF file whose layer weights are stored unquantized (F16, BF16
-  or F32), Microsoft's fp16 file among them by its header, and a GGUF file with long rope factors or a partial rotation
-  (Phi-3-mini-128k, Phi-3.5-mini, Phi-4-mini). What ran, at the desk in headless Chromium on a CPU: on the wasm tier
+  loads the wasm tier. A Phi-3 checkpoint directory with the default rope is judged by the browser's memory check on
+  both tiers: `microsoft/Phi-3-mini-4k-instruct` is refused for memory on the wasm tier (its weights at f32 are past
+  one wasm memory) and passes the WebGPU tier's check, where it has not run. No real Phi-3 checkpoint has loaded in a
+  browser; only a tiny generated one has run, at the desk on both tiers' plans (arithmetic, not a model). A checkpoint
+  directory with long rope factors or a partial rotation is judged the same way, its context capped at
+  `original_max_position_embeddings` (4,096 for the three real ones): Phi-3-mini-128k, Phi-3.5-mini and Phi-4-mini are
+  refused for memory on the wasm tier, the first two pass the WebGPU tier's check, where they have not run, and
+  Phi-4-mini is refused for memory there too; only two tiny generated ones have run, at the desk on both tiers' plans.
+  Refused by name on both tiers before any weight is fetched: a GGUF file whose layer weights are stored unquantized (F16, BF16 or F32), Microsoft's fp16 file among
+  them by its header, and a GGUF file with long rope factors or a partial rotation (Phi-3-mini-128k, Phi-3.5-mini,
+  Phi-4-mini). What ran, at the desk in headless Chromium on a CPU: on the wasm tier
   the Q4 file gave its own reference's 16 greedy tokens at a 64-token context and at the default context, on one
   memory (1,024) and split by default (2,560), and 12 of the f32 checkpoint's 16 (a quantized file is not the f32 reference); on the WebGPU tier, on a software adapter
   through a test-only route, three runs each lost the device before the 16 tokens were done (the last after two tokens
@@ -803,21 +977,129 @@ Every other architecture is refused by name. Within those, the import refuses:
   GGUF file, and a `config.json` key outside the set OPT's config admits (such as `tie_word_embeddings`, which
   a config saved again by transformers carries) are refused by name.
 - Pythia (`GPTNeoXForCausalLM`, such as `EleutherAI/pythia-14m`, `EleutherAI/pythia-70m-deduped` and
-  `EleutherAI/pythia-160m`) anywhere but the `cpu` lane, the browser's two tiers and, by `--backend metal` alone,
-  the `metal` lane: it runs at the f32 plan from its `model.safetensors` (its f16 weights widened exactly; the
+  `EleutherAI/pythia-160m`) anywhere but the `cpu` and `metal` lanes and the browser's two tiers: it runs at the
+  f32 plan from its `model.safetensors` (its f16 weights widened exactly; the
   repo's `pytorch_model.bin` is never downloaded), and it is a completion model (it ships no chat template).
   Nothing is prepended to a prompt. Its context is capped at its `max_position_embeddings` (2048); a context, or
   a prompt plus `--max-tokens`, past it is refused by name, never slid or cut. A desk reading on the `cpu` lane
   and in the browser: on the three checkpoints above the `cpu` lane gave transformers' 16 greedy tokens at f32
   on one prompt, `caldrix run` and one `caldrix serve` request on `EleutherAI/pythia-70m-deduped` gave the same
   16, and the browser gave the same 16 on `EleutherAI/pythia-14m` and `EleutherAI/pythia-70m-deduped` on the
-  WebAssembly tier and on the WebGPU tier on software adapters only (no GPU has run it in a browser). The
-  `metal` lane's plans are built and have not run on a Mac, so `auto` never chooses it for Pythia. The `hip` and
+  WebAssembly tier and on the WebGPU tier on software adapters. On one Apple M1 Max, the browser gave the same 16
+  for both on the WebAssembly tier and on the WebGPU tier on that Mac's own adapter, and on the `metal` lane
+  `caldrix run` at f32 gave the reference's 16 greedy tokens on one prompt for each; `bf16` was not run there,
+  and `auto` chooses the `metal` lane for Pythia on a Mac. The `hip` and
   `nvidia` lanes, `--dtype bf16`, speculative decoding, a Pythia GGUF file, converting or quantizing it to a
   GGUF file, and a `config.json` outside the Pythia shape are refused by name: a sequential residual
   (`use_parallel_residual: false`) or a full rotation (`rotary_pct` 1.0), as `rinna/japanese-gpt-neox-small`
   sets; an activation but `gelu` (`gelu_fast`, as `EleutherAI/gpt-neox-20b` sets); tied embeddings;
   `attention_bias: false`; a rope scaling; and a key outside the set Pythia's config admits.
+- GPT-Neo (`GPTNeoForCausalLM`, such as `roneneldan/TinyStories-1M`, `roneneldan/TinyStories-33M` and
+  `EleutherAI/gpt-neo-125m`) anywhere but the `cpu` and `metal` lanes and the browser's two tiers: it runs at the f32 plan from `model.safetensors` where the repo has one (the repo's
+  `pytorch_model.bin` is then never downloaded) and from its torch pickle otherwise, and it is a completion
+  model (it ships no chat template). Nothing is prepended to a prompt. Its layers alternate between attention
+  over the whole context and attention over the last 256 tokens (`window_size`), as its `attention_types`
+  lists them, and its attention scores are not scaled by the head width; the mask is built from the config, and
+  the mask buffers the files store are skipped unread. Its context is capped at its `max_position_embeddings`
+  (2048); a context, or a prompt plus `--max-tokens`, past it is refused by name, never slid or cut. A desk
+  reading on the `cpu` lane and in the browser: on the three checkpoints above the `cpu` lane gave transformers'
+  16 greedy tokens at f32 on a short prompt and on a prompt past the window, `caldrix run` and one `caldrix serve`
+  request on `roneneldan/TinyStories-1M` and `EleutherAI/gpt-neo-125m` gave the same tokens, the browser's
+  WebAssembly and WebGPU tiers, run outside a browser, gave them on all three, and headless Chromium gave them
+  on `roneneldan/TinyStories-1M`, the WebGPU tier on software adapters; on one Apple M1 Max, Chromium gave
+  `roneneldan/TinyStories-1M`'s tokens on both tiers, the WebGPU tier on the Mac's own GPU.
+  `EleutherAI/gpt-neo-1.3B` ships `vocab.json` and `merges.txt` and no `tokenizer.json`, and its `vocab.json`
+  holds a token, `<|endoftext|>`, that no `merges.txt` line makes. Its `tokenizer_config.json` names that token
+  as a special token (bos, eos and unk), so inferno keeps it as one, as the reference tokenizer does, and the
+  pair converts: on the tested prompts (`<|endoftext|>` written at the start, in the middle, at the end and
+  beside spaces among them) inferno gave the reference tokenizer's ids. Its weights gave transformers' tokens on
+  the `cpu` lane from given token ids. Those are two separate desk readings: `caldrix` has not run the model end
+  to end by repository id. A token no `merges.txt` line makes that the repository does not declare special is
+  still refused by name. On the `metal`
+  lane, on one Apple M1 Max, `caldrix run` gave the reference's 16 greedy tokens at f32 for
+  `roneneldan/TinyStories-1M` and `EleutherAI/gpt-neo-125m` on a short prompt, and at a context of 2,048 the
+  reference's tokens for both on a prompt of 400 tokens, past the window, and the same tokens at contexts of
+  448, 512, 1,000 and 1,023, so `auto` may choose that lane for GPT-Neo on a Mac at any context (not run
+  there: `auto`'s choice, `caldrix serve` and `roneneldan/TinyStories-33M`). For every other model with
+  windowed layers (a Mistral's or a Qwen's sliding window among them), the `metal` lane's plans at a context
+  past the window and below 1,024 that is not a power of two are built at the desk, not run on a Mac; by the
+  explicit flag only: `--backend metal` runs such a context, and `auto` refuses it by name on a Mac: pass a
+  context the message names, `--backend cpu`, or `--backend metal`. The `hip` and `nvidia` lanes,
+  `--dtype bf16`, speculative decoding, a GPT-Neo GGUF file, converting or quantizing it to a GGUF file, and a
+  `config.json` outside the GPT-Neo shape are refused by name: an activation but `gelu_new`, an untied head
+  (`tie_word_embeddings: false`), an `attention_types` that does not expand to one `global` or `local` kind per
+  layer or that a stored `attention_layers` disagrees with, and a key outside the set GPT-Neo's config admits.
+- Phi (`PhiForCausalLM`, `microsoft/phi-1`, `microsoft/phi-1_5` and `microsoft/phi-2`) anywhere but the `cpu` lane: it
+  runs at the f32 plan from its safetensors files (its f16 weights widened exactly; phi-2's two shards, read through
+  the index, which must place every tensor in the shard that holds it), and it is a completion model (it ships no chat
+  template). Each layer has one LayerNorm that feeds attention and the feed-forward both, and the head carries a bias.
+  Nothing is prepended to a prompt. Its context is capped at its `max_position_embeddings` (2048); a context, or a
+  prompt plus `--max-tokens`, past it is refused by name, never slid or cut. A desk reading on the `cpu` lane: on the
+  three checkpoints the `cpu` lane gave transformers' 16 greedy tokens at f32 on a short prompt and on a prompt of 911
+  ids, `caldrix run` and one `caldrix serve` request on `microsoft/phi-1_5` gave the same 16 on the long prompt, and
+  `parity:row --backend cpu` passed on `microsoft/phi-1` (16 tokens) and `microsoft/phi-2` (4 tokens: its
+  `config.json` names the end-of-text token, `<|endoftext|>`, and both sides stopped on it). It failed on
+  `microsoft/phi-1_5`: its configs name no end-of-text token, so the reference runs past `<|endoftext|>` where
+  `caldrix` stops at it (the first 3 tokens agree), and the repo has no row in the known-good list. The `metal` lane
+  (even by `--backend metal`) and the `hip` and `nvidia` lanes refuse it by name, before any weight is read: nothing of
+  it has run on a Mac or a GPU. The browser's two tiers admit it, and nothing of it has generated in a browser: their
+  plans ran at the desk on a tiny generated model alone (the wasm plan off-browser, the webgpu plan on a software
+  adapter), and `microsoft/phi-2` is refused at f32 for memory on both tiers. A Phi GGUF file (llama.cpp's `phi2`) runs on
+  the `cpu` lane alone, every tensor decoded to f32 at load, so a 4-bit file needs the memory of the f32 checkpoint
+  (`caldrix` counts it so, and refuses `--weight-budget` and `--dtype bf16` for it by name). An F16 file converted by
+  llama.cpp from `microsoft/phi-2` gave transformers' 16 greedy tokens at f32 on the same two prompts, its logits equal
+  bit for bit to the safetensors checkpoint's, and `caldrix run` on it gave them on the prompt of 911 ids; the
+  published `TheBloke/phi-2-GGUF` Q4_K_M file runs, and its tokens are not the f32 checkpoint's (a 4-bit file). Every
+  other lane and the browser refuse a Phi GGUF file by name. `--dtype bf16`, speculative decoding, converting or
+  quantizing a Phi directory to a GGUF file, and a `config.json` outside the Phi shape are refused by
+  name: `qk_layernorm` true, tied embeddings, an activation but `gelu_new`, a rope scaling, fewer key-value heads than
+  heads, and a key outside the set Phi's config admits.
+- SmolLM3 (`SmolLM3ForCausalLM`, `HuggingFaceTB/SmolLM3-3B` and `HuggingFaceTB/SmolLM3-3B-Base`) anywhere but the `cpu`
+  and `metal` lanes: it runs at the f32 plan from its two safetensors shards. It
+  is Llama's block with the rotary positions switched off on every fourth layer, read from the config's
+  `no_rope_layers` (or, absent, from `no_rope_layer_interval`). The 3B's chat template writes today's date into the
+  prompt, as transformers does. Its context is capped at its `max_position_embeddings` (65,536); a context past it is
+  refused by name, and nothing past a context of 1,024 has run. A desk reading on the `cpu` lane: on both checkpoints the `cpu` lane gave transformers' 16 greedy
+  tokens at f32 on a short prompt and on a prompt of 892 ids, and on the 3B on a chat prompt; `caldrix run` on both and
+  two `caldrix serve` requests on the 3B gave the same 16, and `parity:row --backend cpu` passed on both. A fine-tune saved
+  by transformers 5 (`webAI-Official/TwIL-LM3`, whose config spells the dtype `dtype` and carries its rope base in a
+  `rope_parameters` object) passed the same row on the `cpu` lane. On one Apple M1 Max, `parity:row --backend metal`
+  passed on the 3B (16 tokens) and `caldrix run` on the `metal` lane gave the 3B's 16 greedy tokens at f32 on the prompt
+  of 892 ids, so `--backend auto` may choose that lane for it on a Mac (Base, bf16 and `caldrix serve` have not run
+  there). The `hip` and `nvidia` lanes refuse it by name, before any weight is read: nothing of it has run on an AMD
+  or NVIDIA GPU. The browser's two tiers admit a checkpoint directory, and nothing of it has generated in a browser:
+  their plans ran at the desk on a tiny generated model alone (the wasm plan off-browser, the webgpu plan on a software
+  adapter); the 3B is refused for memory on the wasm tier and passes the page's precheck on the webgpu tier, where it
+  has not run. A SmolLM3 GGUF
+  file (llama.cpp's `smollm3`) runs on the `cpu` lane alone: the file names no layer set, so every fourth layer is
+  taken as unrotated, as llama.cpp does. A BF16 file converted by llama.cpp from the 3B gave transformers' 16 greedy
+  tokens at f32 on the same three prompts, its logits equal bit for bit to the safetensors checkpoint's; the published
+  `ggml-org/SmolLM3-3B-GGUF` Q4_K_M file runs, and its tokens are not the f32 checkpoint's (a 4-bit file). Every other
+  lane and the browser refuse a SmolLM3 GGUF file by name, as they refuse a file whose header is off SmolLM3's shape
+  (an `output.weight`, a sliding window, a rope scaling, a rotated width other than the head's). A `config.json`
+  outside the SmolLM3 shape is refused by name: a sliding window, a rope scaling (the 128k
+  YaRN edit among them, under `rope_scaling` or as a `rope_parameters` object whose `rope_type` is not `"default"`), a
+  `dtype` that disagrees with `torch_dtype`, attention or mlp biases, an activation but `silu`, an untied head,
+  a `no_rope_layers` list whose length is not the layer count or with an entry but 0 and 1, and a key outside the set
+  SmolLM3's config admits.
+- BLOOM (`BloomForCausalLM`, `bigscience/bloom-560m`, `bigscience/bloomz-560m`, `bigscience/bloom-1b1` and
+  `bigscience/bloom-1b7`) anywhere but the `cpu` and `metal` lanes: it runs at the f32 plan
+  from a `model.safetensors` stored in f32, f16 or bf16 (the half-precision ones widened exactly; the checkpoints that have run are F16) and is a completion model (it ships no chat template). It has no position
+  table: each attention head adds a bias to its scores, in proportion to the key's position (ALiBi), and a layer norm runs over the
+  token embeddings before the first layer. Nothing is prepended to a prompt. Its context is this build's 2,048 (a BLOOM config states
+  none, and a `seq_length` in it is not read); a context, or a prompt plus `--max-tokens`, past 2,048 is refused by name, never slid or
+  cut. A desk reading on the `cpu` lane: on the four checkpoints above the `cpu` lane gave transformers' 16 greedy tokens at f32 on a
+  short prompt and on a prompt of 650 ids, `caldrix run` on `bigscience/bloomz-560m` on both prompts and one `caldrix serve` request on
+  the 650-id prompt gave the same tokens, and `parity:row --backend cpu` passed on all four. `bigscience/bloom-3b` has not run, and
+  `bigscience/bloom-7b1` and `bigscience/bloomz-7b1` are admitted by their config's shape and never ran. On one Apple M1 Max, `caldrix run` on
+  the `metal` lane gave `bigscience/bloomz-560m`'s 16 greedy tokens at f32 on the same two prompts and `parity:row --backend
+  metal` passed on it, so `--backend auto` may choose that lane for BLOOM on a Mac (the other checkpoints, bf16 and `caldrix
+  serve` have not run there). The `hip` and `nvidia` lanes refuse it by name, before any weight is read.
+  In the browser the smallest checkpoint needs more memory at f32 than a tier can address, so caldrix.js refuses it by name (in
+  headless Chromium it did, on both tiers; the WebGPU tier's adapter there was a software one): nothing of BLOOM has generated in a
+  browser. `--dtype bf16`, speculative decoding, a BLOOM GGUF file, converting or quantizing it to a GGUF file, and a `config.json`
+  outside the BLOOM shape are refused by name: `slow_but_exact` true, an `n_inner`, `apply_residual_connection_post_layernorm`
+  true, a head count that is not a power of two, and a key outside the set BLOOM's config admits.
 - a top-level `partial_rotary_factor` other than 1 in `config.json`: admitted on Phi-3 in (0, 1] when it rotates a
   whole even number of columns (above), and refused on `LlamaForCausalLM`,
   `MistralForCausalLM`, `Qwen2ForCausalLM`, `Qwen3ForCausalLM` and `Qwen3MoeForCausalLM` under a `linear`,

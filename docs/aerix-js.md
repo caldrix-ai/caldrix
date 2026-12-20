@@ -6,7 +6,7 @@ itself: you load a model with caldrix.js and hand its `Engine` to an `Agent`. Th
 for one turn at a time, runs the tools the turn calls, and feeds the results back until the model
 answers with a final or a limit is reached.
 
-`@caldrix-ai/caldrix` is a peer dependency (`^0.3.0 || ^0.4.0 || ^0.5.0 || ^0.6.0 || ^0.7.0 || ^0.8.0 || ^0.9.0 || ^0.10.0 || ^0.11.0 || ^0.12.0 || ^0.13.0 || ^0.14.0 || ^0.15.0 || ^0.16.0 || ^0.17.0 || ^0.18.0 || ^0.19.0 || ^0.20.0 || ^0.21.0 || ^0.22.0 || ^0.23.0 || ^0.24.0 || ^0.25.0 || ^0.26.0 || ^0.27.0 || ^0.28.0 || ^0.29.0 || ^0.30.0 || ^0.31.0 || ^0.32.0 || ^0.33.0 || ^0.34.0 || ^0.35.0 || ^0.36.0 || ^0.37.0 || ^0.38.0 || ^0.39.0`, the caldrix.js that reads a model's `chat_template.jinja`).
+`@caldrix-ai/caldrix` is a peer dependency (`^0.41.0 || ^0.42.0`, from the first caldrix.js whose constraint reads `minItems`, which the turn schema uses).
 
 ## Install and quick start
 
@@ -74,7 +74,7 @@ function tool<I = Record<string, unknown>>(def: ToolDef<I>): Tool;
 - **`agent.run(prompt, { signal })`** yields `AgentEvent`s and continues the agent's conversation.
 - **`agent.ask(prompt, { signal })`** runs to the end and resolves `{ text, events }` on a final; any
   other ending rejects with `AerixError` kind `end`, carrying `reason` and `events`.
-- **`agent.reset()`** forgets the conversation. **`agent.messages`** is the conversation so far.
+- **`agent.reset()`** forgets the conversation, `history` included. **`agent.messages`** is the conversation so far.
 
 One run at a time: a second concurrent `run` throws `AerixError` kind `busy`, and bad options throw
 kind `options`.
@@ -173,6 +173,8 @@ interface AgentOptions {
   /** Send the turn schema as `constraint.json` on each generation (default `true`). */
   constrain?: boolean;
   hooks?: Hooks;
+  /** Saved messages to continue from: `agent.messages` without its first, system, message. */
+  history?: readonly ChatMessage[];
 }
 
 interface Limits {
@@ -216,6 +218,10 @@ type OnFinal = void | { continue: string };
   becomes `refused: <reason>`) or `{ input }` (replaces the call's input); `afterCall(call, result)`
   may return `{ result }`; `onFinal(text)` may return `{ continue: text }`, which gives the agent
   another turn with that text as a user message, within `turns`.
+- **`history`** (default none): saved messages to continue from (`agent.messages` without its first,
+  system, message), each a user or assistant message with text content. They follow the system
+  message, and call ids continue after the highest id their tool results carry. A `system` role,
+  content that is not a string or any other key is refused when the agent is created.
 
 ## The turn contract
 
