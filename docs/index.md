@@ -39,7 +39,7 @@ Models: the import accepts checkpoints of eleven architectures (`LlamaForCausalL
 only, NemotronH's `NemotronHForCausalLM`, on the `cpu` lane and, in the forms the models page lists, the `metal` lane, and
 Raon-1-nano's `Raon1NanoForCausalLM` and Raon-1-mini's `Raon1MiniForCausalLM`, its routed experts read as
 stored (mxfp8), on the `cpu` lane only, Gemma 4's `Gemma4ForConditionalGeneration`, as text only, and
-`Gemma4ForCausalLM` (and the 12B's `Gemma4UnifiedForConditionalGeneration` and `Gemma4UnifiedForCausalLM`), at E2B's size and at E4B's, 12B's, 31B's and 26B-A4B's from an MLX checkpoint, on the `cpu` lane only, and GPT-2's `GPT2LMHeadModel`, on the `cpu` and `metal`
+`Gemma4ForCausalLM` (and the 12B's `Gemma4UnifiedForConditionalGeneration` and `Gemma4UnifiedForCausalLM`), at E2B's size and at E4B's, 12B's, 31B's and 26B-A4B's from an MLX checkpoint, and at the 12B's from a compressed-tensors checkpoint at 4-bit symmetric integers, group 32, bf16 scales (google's `google/gemma-4-12B-it-qat-w4a16-ct` the one that has run; another kind or size is refused), on the `cpu` lane only, and GPT-2's `GPT2LMHeadModel`, on the `cpu` and `metal`
 lanes and in the browser, from f32, f16 or bf16 weights at f32 and for completion only) in safetensors, bf16, f32 or f16. Mistral is accepted by the import but has not been verified on hardware.
 Aliases name the models Inferno has run on hardware, each pinned to a revision: `smollm2`,
 `smollm2-instruct`, `llama-8b`, `qwen3-0.6b`, `qwen3-30b-a3b` and `decider-0.8b` ([models.md](models.md));

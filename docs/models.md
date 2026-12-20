@@ -21,9 +21,10 @@ from a dense checkpoint at the f32 plan, an MLX one or a GGUF file in the kinds 
 ([What the import refuses](#what-the-import-refuses)). Gemma 4 E2B (`Gemma4ForConditionalGeneration`, as text
 only, and `Gemma4ForCausalLM`) runs on the `cpu` lane alone, at the f32 plan, from a dense checkpoint or kept
 compressed from the MLX checkpoint `JANGQ-AI/gemma-4-E2B-it-qat-JANG_4M`, and Gemma 4 E4B, 12B (`Gemma4UnifiedForConditionalGeneration`
-and `Gemma4UnifiedForCausalLM`), 31B and 26B-A4B from an MLX checkpoint alone, of which
+and `Gemma4UnifiedForCausalLM`), 31B and 26B-A4B from an MLX checkpoint, and the 12B also from a
+compressed-tensors checkpoint at 4-bit symmetric integers, group 32, bf16 scales, all kept compressed, of which
 `JANGQ-AI/gemma-4-E4B-it-qat-JANG_4M`, `JANGQ-AI/gemma-4-12B-it-JANG_4M`, `lmstudio-community/gemma-4-12B-it-MLX-4bit`,
-`lmstudio-community/gemma-4-12B-it-MLX-8bit`, `JANGQ-AI/Gemma-4-31B-it-JANG_4M` and `JANGQ-AI/Gemma-4-26B-A4B-it-JANG_4M` are the ones that have run
+`lmstudio-community/gemma-4-12B-it-MLX-8bit`, `google/gemma-4-12B-it-qat-w4a16-ct`, `JANGQ-AI/Gemma-4-31B-it-JANG_4M` and `JANGQ-AI/Gemma-4-26B-A4B-it-JANG_4M` are the ones that have run
 ([What the import refuses](#what-the-import-refuses)). Inkling 2 Mini (`Inkling2LoopForConditionalGeneration`, as
 text only) runs on the `cpu` lane alone, at the f32 plan, its expert stacks kept as stored, and so do its JANGH
 bundle, its routed experts at 2 and 3 bits, and its JANGHT bundle, its routed experts JANGT, JANGH and NVFP4 ([What the import refuses](#what-the-import-refuses)). GPT-2 (`GPT2LMHeadModel`) runs on the `cpu` and `metal` lanes and
@@ -708,7 +709,10 @@ Every other architecture is refused by name. Within those, the import refuses:
 - Gemma 4 (`Gemma4ForConditionalGeneration`, read as text only, and `Gemma4ForCausalLM`, and the 12B's
   `Gemma4UnifiedForConditionalGeneration` and `Gemma4UnifiedForCausalLM`) anywhere but the `cpu` lane, and at any
   size but E2B's, E4B's, 12B's, 31B's and 26B-A4B's: a dense E4B, 12B, 31B or 26B-A4B checkpoint is refused by
-  name, a compressed-tensors 12B checkpoint by name as not in this release,
+  name, a compressed-tensors Gemma 4 checkpoint of any size but 12B by its class not admitting the
+  `quantization_config` key (or, under the unified class, by its shape having no record there), a compressed-tensors
+  12B at another bit
+  width, group size, scale type or with asymmetric weights by the kind of its weights, as not in this release,
   and any other shape as one no record holds, from `config.json` before any weight file is downloaded. E2B runs
   there resident at the f32 plan, its per-layer embedding table held as stored (which `caldrix`'s fit of a local
   directory counts); its media towers are dropped unread, and a request carrying an image or audio is refused by
@@ -744,25 +748,30 @@ Every other architecture is refused by name. Within those, the import refuses:
   --backend cpu` and one `caldrix serve` chat request gave its first 8 and stopped at its 9th, the end-of-turn token.
   caldrix's `needed` for it at the default context, 18.6 GiB, was over every peak measured (16.1 GiB for `caldrix run`,
   16.2 GiB for `serve`). 12B (`gemma4_unified`: 48 layers, its full layers' keys reused as values) runs from an
-  MLX checkpoint alone, of which three have run, each kept compressed: `JANGQ-AI/gemma-4-12B-it-JANG_4M` (attention
+  MLX checkpoint, of which three have run, and from a compressed-tensors checkpoint in google's kind, admitted by
+  that kind, of which google's build `google/gemma-4-12B-it-qat-w4a16-ct` is the one that has run, each kept compressed: `JANGQ-AI/gemma-4-12B-it-JANG_4M` (attention
   projections affine 8-bit, the MLP projections affine 4-bit, group 32, f16 scales; its token embedding, which is
   also its tied head, stored f16 and held at f32; its `jang_config.json` is read and held to its config and
   tensors), `lmstudio-community/gemma-4-12B-it-MLX-4bit` and `lmstudio-community/gemma-4-12B-it-MLX-8bit` (every
   projection and the token embedding, its tied head read from the embedding's blocks, affine 4-bit and 8-bit
-  respectively, group 64, bf16 scales). JANG_4M's norm weights and six of its 48 per-layer scalars are not those of
+  respectively, group 64, bf16 scales), and google's compressed-tensors build (every projection 4-bit symmetric
+  integers, group 32, bf16 scales; its token embedding and its stored output head bf16, the head held as stored and the
+  embedding at f32). JANG_4M's norm weights and six of its 48 per-layer scalars are not those of
   `google/gemma-4-12B-it` (of 42,496 values read from 13 of its norm tensors, 11,377 differ, the largest by 4.0), so
   it is not presented as a quantization of google's 12B; its check compared the engine with the reference on
   JANG_4M's own weights. LM Studio's two builds store google's norm weights and scalars unchanged. On each the engine gave the 16 greedy tokens of a reference run a layer at
   a time at f32 on the 12B's own classes, with no whole-class comparison (the class does not fit that desk; the
-  reference was proved against the class on the JANG_4M checkpoint cut to its first 6 layers), and `caldrix run
+  reference was proved against the class on the JANG_4M checkpoint cut to its first 6 layers, and on google's
+  compressed-tensors build cut alike), and `caldrix run
   --backend cpu` and one `caldrix serve` chat request gave JANG_4M's first 12, the 4-bit's first 8 and the 8-bit's
-  first, each then stopping at the end-of-turn token. A known behaviour, not fixed in this release: JANG_4M's
+  first, each then stopping at the end-of-turn token, and the compressed-tensors build's 16 (no end-of-turn token
+  within them). A known behaviour, not fixed in this release: JANG_4M's
   template leaves the model's empty thinking channel to the reply, so its reply opens with it, and `caldrix run` and
   `caldrix serve` print it as the text `thought` and a newline before the answer; LM Studio's templates put that
   channel in the prompt, so their replies open with the answer. caldrix's `needed` at the default context was over
   every peak measured: for JANG_4M 20.8 GiB (19.9 GiB for `caldrix run`, 20.1 GiB for `serve`), for the 4-bit
   12.3 GiB (9.1 GiB for `caldrix run` and for `serve`), for the 8-bit 18.3 GiB (14.5 GiB for `caldrix run`, 14.7 GiB
-  for `serve`). For E4B, 12B, 31B and 26B-A4B the rule for another
+  for `serve`), for the compressed-tensors build 17.3 GiB (14.6 GiB for `caldrix run`, 14.7 GiB for `serve`). For E4B, 12B, 31B and 26B-A4B the rule for another
   MLX conversion is the same: a checkpoint of the same shape whose variants are all ones a `cpu` record holds is
   admitted and built, and only the repositories named above are recorded as having run. Looked up on the Hub before download, a repository is sized from what the model index records
   of its safetensors headers (the per-layer table as stored and the weights the import keeps), which gives the same
