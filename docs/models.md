@@ -19,8 +19,9 @@ from a dense checkpoint at the f32 plan, an MLX one or a GGUF file in the kinds 
 (`Raon1NanoForCausalLM`) runs on the `cpu` lane alone, from a dense checkpoint at the f32 plan, and Raon-1-mini
 (`Raon1MiniForCausalLM`) on the `cpu` lane alone, at the f32 plan with its routed experts read as stored (mxfp8)
 ([What the import refuses](#what-the-import-refuses)). Gemma 4 E2B (`Gemma4ForConditionalGeneration`, as text
-only, and `Gemma4ForCausalLM`) runs on the `cpu` lane alone, at the f32 plan, from a dense checkpoint or kept
-compressed from the MLX checkpoint `JANGQ-AI/gemma-4-E2B-it-qat-JANG_4M`, and Gemma 4 E4B, 12B (`Gemma4UnifiedForConditionalGeneration`
+only, and `Gemma4ForCausalLM`) runs on the `cpu` lane alone, at the f32 plan, from a dense checkpoint, kept
+compressed from the MLX checkpoint `JANGQ-AI/gemma-4-E2B-it-qat-JANG_4M`, or from a GGUF file in the kinds of
+`unsloth/gemma-4-E2B-it-GGUF`'s `gemma-4-E2B-it-Q4_K_M.gguf`, kept in its GGUF blocks, and Gemma 4 E4B, 12B (`Gemma4UnifiedForConditionalGeneration`
 and `Gemma4UnifiedForCausalLM`), 31B and 26B-A4B from an MLX checkpoint, and the 12B also from a
 compressed-tensors checkpoint at 4-bit symmetric integers, group 32, bf16 scales, all kept compressed, of which
 `JANGQ-AI/gemma-4-E4B-it-qat-JANG_4M`, `JANGQ-AI/gemma-4-12B-it-JANG_4M`, `lmstudio-community/gemma-4-12B-it-MLX-4bit`,
@@ -782,8 +783,26 @@ Every other architecture is refused by name. Within those, the import refuses:
   token embedding, per-layer embedding table and per-layer gate matrices are stored dense (one that quantizes them
   is refused by name, below); none has run. Another MLX conversion of 26B-A4B with a variant no `cpu` record holds
   is refused by name, naming the first tensor stored in that form and the form; its experts are never expanded.
-  No error bound and no speed are claimed for it. Every other lane (the browser's two tiers included),
-  `--dtype bf16`, `--weight-budget`, batched serving, speculative decoding and a GGUF file of it are refused by
+  E2B also runs from a GGUF file (llama.cpp's `gemma4` architecture), admitted by its header, never by its name:
+  E2B's shape, exactly the keys, tensors and kinds by place of the one file that has run,
+  `gemma-4-E2B-it-Q4_K_M.gguf` of `unsloth/gemma-4-E2B-it-GGUF` at its pinned revision, its tensors kept in their
+  GGUF blocks (the attention and MLP projections Q4_K or Q6_K, the token embedding, which is also its tied head,
+  Q4_K, the per-layer embedding table Q5_K, gathered a row a token; the per-layer projection BF16 and every other
+  tensor F32, at f32). A desk reading and not a hardware run: the engine gave the 16 greedy tokens of a reference run a
+  layer at a time at f32 over the file's own tensors, dequantized (so the tokens are the 4-bit file's, not
+  google's checkpoint's), and `caldrix run --backend cpu` and one `caldrix serve` chat request on the file gave
+  its first 8 and stopped at its 9th, the end-of-turn token, and so did `caldrix run --backend cpu` naming the file
+  by its Hub name at that revision (its header read from the Hub before the download). caldrix's `needed` for it at the default context, 5.2 GiB, was over every peak measured (2.6 GiB for
+  `caldrix run`, 3.0 GiB for `serve`; peaks of the memory the processes held, which count the weights read through
+  the file's mapping only in part). The file's own chat template is used, and its tokenizer is built from the
+  file's own vocabulary; the file's end-of-turn, end and tool-response tokens must be the ids Gemma 4 gives them,
+  or the file is refused by name. A GGUF file of E4B's, the 12B's or the 31B's shape is refused by name as a size
+  not run from a GGUF file, a 26B-A4B file by a key this release does not read or, failing that, as a size no record holds (no 26B-A4B
+  file has been read), and a part of a
+  split file, an unknown key or tensor, a missing tensor and any other kind in a place by name, from the file's
+  header before any weight is read; no other GGUF file of Gemma 4 has run.
+  No error bound and no speed are claimed for it. Every other lane (the browser's two tiers included, for a
+  GGUF file too), `--dtype bf16`, `--weight-budget`, batched serving and speculative decoding are refused by
   name.
 - Inkling 2 (`Inkling2LoopForConditionalGeneration`, read as text only) anywhere but the `cpu` lane: it runs there
   resident, one sequence at a time, at the f32 plan, its expert stacks kept as stored (NVFP4 with a per-expert
