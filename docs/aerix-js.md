@@ -60,6 +60,7 @@ sources have them:
 ```ts
 class Agent {
   constructor(o: AgentOptions);
+  get turns(): "native" | "text" | "json" | undefined;
   get messages(): readonly ChatMessage[];
   reset(): void;
   run(prompt: string, o?: { signal?: AbortSignal }): AsyncGenerator<AgentEvent, void, undefined>;
@@ -68,13 +69,16 @@ class Agent {
 function tool<I = Record<string, unknown>>(def: ToolDef<I>): Tool;
 ```
 
-`ChatMessage`, `Delta`, `GenerateOptions` and `GenerationOptions` are caldrix.js's types; see
+`ChatMessage`, `Delta`, `GenerateOptions`, `GenerationOptions` and `ToolSupport` are caldrix.js's types; see
 [its API](caldrix-js.md#the-api).
 
 - **`agent.run(prompt, { signal })`** yields `AgentEvent`s and continues the agent's conversation.
 - **`agent.ask(prompt, { signal })`** runs to the end and resolves `{ text, events }` on a final; any
   other ending rejects with `AerixError` kind `end`, carrying `reason` and `events`.
 - **`agent.reset()`** forgets the conversation, `history` included. **`agent.messages`** is the conversation so far.
+- **`agent.turns`** is the path in use: `"native"`, `"text"` or `"json"`, or `undefined` on an agent with
+  tools and `turns: "auto"` that has not run yet (until then its system message is the instructions
+  alone). `reset()` keeps the path.
 
 One run at a time: a second concurrent `run` throws `AerixError` kind `busy`, and bad options throw
 kind `options`.
@@ -84,10 +88,12 @@ kind `options`.
 ```ts
 interface Model {
   chat(messages: ChatMessage[], opts?: GenerateOptions): AsyncIterable<Delta>;
+  toolSupport?(): Promise<ToolSupport>;
 }
 ```
 
 `Model` is what the loop generates with, over caldrix.js's types. A caldrix.js `Engine` satisfies it.
+`toolSupport` is optional: a model without it runs text turns.
 
 ### Tools
 
@@ -170,9 +176,9 @@ interface AgentOptions {
   instructions?: string;
   tools?: Tool[];
   limits?: Limits;
-  generation?: Omit<GenerationOptions, "maxTokens" | "constraint">;
-  /** How a turn is written (default `"text"`); see the turn contract. */
-  turns?: "text" | "json";
+  generation?: Omit<GenerationOptions, "maxTokens" | "constraint" | "tools" | "toolChoice" | "toolConstraint">;
+  /** How a turn is written (default `"auto"`); see the turn contract. */
+  turns?: "auto" | "native" | "text" | "json";
   /** JSON turns only: send the turn schema as `constraint.json` on each generation (default `true`). */
   constrain?: boolean;
   hooks?: Hooks;
@@ -210,31 +216,55 @@ type OnFinal = void | { continue: string };
 - **`model`** (required): the `Model` to generate with, such as a caldrix.js `Engine`.
 - **`instructions`** (default `""`).
 - **`tools`** (default none).
-- **`turns`** (default `"text"`): how a turn is written, `"text"` or `"json"`; see the turn contract below.
+- **`turns`** (default `"auto"`): how a turn is written: `"native"`, `"text"` or `"json"`, or `"auto"`,
+  which picks native turns when the agent has tools and the model's `toolSupport()` says it takes
+  them, and text turns otherwise; see the turn contract below. An agent on `"auto"` with tools asks its
+  model at its first run and keeps the answer (a run aborted while asking leaves it to the next). `"native"` with tools on a model that does not take them ends every
+  run with `error` (`the model does not take tools: …`).
 - **`limits`**, each a named bound: `turns` (8, generations per run, retries included), `retries` (2,
   extra attempts after a bad or cut turn), `maxTokens` (512, per generation) and `resultChars` (4000,
   one tool result is cut to this with a note).
-- **`generation`**: caldrix.js's `GenerationOptions` without `maxTokens` and `constraint`, which
-  aerix.js sets.
+- **`generation`**: caldrix.js's `GenerationOptions` without `maxTokens` and `constraint`, which aerix.js
+  sets, and without `tools`, `toolChoice` and `toolConstraint`, which are refused: the agent sends its
+  own tools on the native path and the engine's defaults beside them.
 - **`constrain`** (JSON turns only; default `true` there): send the turn schema as the `constraint` of every
   generation. Set `false` for a `Model` without constrained decoding; then only parse-and-retry applies.
-  With text turns it is refused, since nothing constrains a text turn.
+  With any other `turns` it is refused: aerix.js constrains no text or native turn.
 - **`hooks`**, each optional and awaited: `beforeCall(call)` may return `{ deny: reason }` (the result
   becomes `refused: <reason>`) or `{ input }` (replaces the call's input); `afterCall(call, result)`
   may return `{ result }`; `onFinal(text)` may return `{ continue: text }`, which gives the agent
   another turn with that text as a user message, within `turns`.
-- **`history`** (default none): saved messages to continue from (`agent.messages` without its first,
-  system, message), each a user or assistant message with text content. They follow the system
-  message, and call ids continue after the highest id their tool results carry. A `system` role,
-  content that is not a string or any other key is refused when the agent is created. The messages are passed as written:
-  aerix.js does not convert a history saved under one kind of turn into the other.
+- **`history`** (default none): saved messages to continue from (`agent.messages` without its first, system, message),
+  each a user or assistant message with text content, an assistant message with `toolCalls`, or a
+  `tool` result (the two shapes native turns store). They follow the system message, and call ids
+  continue after the highest id their tool results carry. A `system` role, content that is not a string
+  or any other key is refused. On text and JSON turns a native call is rewritten as a `<tool_call>`
+  block and a `tool` result as the user message text turns store, so a conversation saved on the
+  native path continues on a model that takes no tools. Nothing else is converted: a text-turn history
+  is passed as written on the native path, and JSON turns and text turns are not converted into each
+  other.
 
 ## The turn contract
 
-A turn is written in one of two ways, chosen by `turns`. The system message states the chosen contract
-and lists the tools.
+A turn is written in one of three ways, chosen by `turns`. On text and JSON turns the system message
+states the contract and lists the tools; on native turns it is the instructions alone.
 
-**Text turns** (`turns: "text"`, the default). The model answers in plain text. A reply with no call is
+**Native turns** (`turns: "native"`, and what `"auto"` picks where the model takes tools). The tools go
+to the model as the `tools` of every generation (each tool's name, description and input schema), the
+model's chat template writes them into the prompt in the model's own format, and the engine reads the
+calls out of the reply: they arrive on the `done` delta as `toolCalls`, with the call text already
+taken out of the streamed text. aerix.js sends no `constraint`, `toolChoice` or `toolConstraint`, so
+the engine's defaults apply. A reply with calls is a turn of calls and the text beside them is its
+`thought`; a reply with none is the answer, trimmed. aerix.js still checks what it is given: an
+unknown tool, arguments that are not an object, an empty answer, or a block the engine could not
+read as a call (`toolCallErrors`) makes the turn bad, and a bad turn is asked again as a retry. The
+turn is stored as `{ role: "assistant", content, toolCalls: [{ id, name, arguments }] }` and each
+result as `{ role: "tool", content, toolCallId, name }`, under aerix.js's own ids (`c1`, `c2`, …); an
+app that saves `agent.messages` must keep those fields. One known limit: the engine gives a call cut
+by `maxTokens` back as plain text, and aerix.js cannot tell that from an answer, so a cut call can be
+delivered as the final.
+
+**Text turns** (`turns: "text"`, and what `"auto"` picks otherwise). The model answers in plain text. A reply with no call is
 the answer: it ends the run as the final, trimmed. To use a tool the model writes a call block,
 `<tool_call>{"name":"…","arguments":{…}}</tool_call>`; a reply with one or more blocks is a turn of
 calls, and the text outside the blocks is its `thought`. Nothing constrains the generation and nothing
@@ -255,12 +285,12 @@ with a known tool and an input of the right shape, with one exception: an empty 
 constraint, and parsing refuses it and retries. A turn cut by `maxTokens` before its JSON closes is
 dropped and asked again, shorter, as a retry.
 
-At most 8 calls of one turn are kept, a `thought` is cut at 600 characters, calls run in order, one
-at a time, and each result goes back to the model as a user message headed `[<tool> c<n>]`; this
-holds for both kinds of turn.
+At most 8 calls of one turn are kept, a `thought` is cut at 600 characters, and calls run in order,
+one at a time; this holds for every kind of turn. On text and JSON turns each result goes back to the
+model as a user message headed `[<tool> c<n>]`.
 
-Text turns have not been measured against JSON turns on any model; nothing here says which a model
-follows better.
+The three kinds of turn have not been measured against each other on any model; nothing here says
+which a model follows better, or that a model calls a tool more often on the native path.
 
 Each turn's prompt is the system message plus every earlier turn and result. The engine keeps what the
 previous generation processed, so a turn that only appends to the conversation prefills the new part;
@@ -269,14 +299,16 @@ the done delta's `usage.cachedTokens` (caldrix.js's field) says how much was reu
 
 ## What has run
 
-- The unit tests, against a scripted fake `Model`: the parsing of both kinds of turn, the system rendering
-  and the turn schema (golden), the JSON turn contract pinned to Aerix's, input checks, each hook, each
-  ending and each limit.
-- Two end-to-end tests in Playwright's headless Chromium on the wasm tier: an `Agent` with one tool
+- The unit tests, against a scripted fake `Model`: the parsing of each kind of turn, the choice of the
+  path, the system rendering and the turn schema (golden), the JSON turn contract pinned to Aerix's,
+  the history in both shapes, input checks, each hook, each ending and each limit.
+- Three end-to-end tests in Playwright's headless Chromium on the wasm tier: an `Agent` with one tool
   on the built caldrix.js, loading a tiny test model whose output is noise, from a loopback server.
   With JSON turns: the engine receives the turn schema on every generation, every retry follows a
-  cut turn, and the run ends with a named outcome. With text turns: no generation carries a
-  constraint, and the run ends with a named outcome.
+  cut turn, and the run ends with a named outcome. With the default, on that model and on the same
+  model under a chat template that takes tools: the agent runs the path the engine's `toolSupport()`
+  names (native on the second), the tools reach the engine on the native path only, no generation
+  carries a constraint, and the run ends with a named outcome.
 
 Nothing more is claimed: no real model, no other browser or tier, and no quality or speed figure.
 
