@@ -893,7 +893,7 @@ codec file), and jsdelivr, for the package's own assets when the bundle's copy f
 
 ## Bundlers
 
-What ran: Vite 8.3.5 and Next.js 16.4.6 (Turbopack and webpack) with `output: "export"`, a minimal app
+What ran: Vite 8.4.5 and Next.js 16.5.3 (Turbopack and webpack) with `output: "export"`, a minimal app
 each, on the wasm tier with a tiny Llama fixture served from a loopback Hub, in headless Chromium. The
 package's own bundler test installs the packed package into those apps and runs in CI. Those apps needed
 no bundler configuration. Nothing else is claimed: other versions, other bundlers and the WebGPU tier
