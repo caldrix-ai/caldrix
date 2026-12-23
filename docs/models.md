@@ -25,9 +25,10 @@ compressed from the MLX checkpoint `JANGQ-AI/gemma-4-E2B-it-qat-JANG_4M`, or fro
 and `Gemma4UnifiedForCausalLM`), 31B and 26B-A4B from an MLX checkpoint, and the 12B also from a
 compressed-tensors checkpoint at 4-bit symmetric integers, group 32, bf16 scales, all kept compressed, of which
 `JANGQ-AI/gemma-4-E4B-it-qat-JANG_4M`, `JANGQ-AI/gemma-4-12B-it-JANG_4M`, `lmstudio-community/gemma-4-12B-it-MLX-4bit`,
-`lmstudio-community/gemma-4-12B-it-MLX-8bit`, `google/gemma-4-12B-it-qat-w4a16-ct`, `JANGQ-AI/Gemma-4-31B-it-JANG_4M` and `JANGQ-AI/Gemma-4-26B-A4B-it-JANG_4M` are the ones that have run, and E4B, 12B and 31B also from a GGUF file
+`lmstudio-community/gemma-4-12B-it-MLX-8bit`, `google/gemma-4-12B-it-qat-w4a16-ct`, `JANGQ-AI/Gemma-4-31B-it-JANG_4M` and `JANGQ-AI/Gemma-4-26B-A4B-it-JANG_4M` are the ones that have run, and E4B, 12B, 31B and 26B-A4B also from a GGUF file
 in the kinds of `unsloth/gemma-4-E4B-it-GGUF`'s `gemma-4-E4B-it-Q4_K_M.gguf`, `unsloth/gemma-4-12b-it-GGUF`'s
-`gemma-4-12b-it-Q4_K_M.gguf` and `unsloth/gemma-4-31B-it-GGUF`'s `gemma-4-31B-it-Q4_K_M.gguf`, kept in its GGUF blocks
+`gemma-4-12b-it-Q4_K_M.gguf`, `unsloth/gemma-4-31B-it-GGUF`'s `gemma-4-31B-it-Q4_K_M.gguf` and
+`unsloth/gemma-4-26B-A4B-it-GGUF`'s `gemma-4-26B-A4B-it-UD-Q4_K_M.gguf`, kept in its GGUF blocks
 ([What the import refuses](#what-the-import-refuses)). Inkling 2 Mini (`Inkling2LoopForConditionalGeneration`, as
 text only) runs on the `cpu` lane alone, at the f32 plan, its expert stacks kept as stored, and so do its JANGH
 bundle, its routed experts at 2 and 3 bits, and its JANGHT bundle, its routed experts JANGT, JANGH and NVFP4 ([What the import refuses](#what-the-import-refuses)). GPT-2 (`GPT2LMHeadModel`) runs on the `cpu` and `metal` lanes and
@@ -785,22 +786,29 @@ Every other architecture is refused by name. Within those, the import refuses:
   token embedding, per-layer embedding table and per-layer gate matrices are stored dense (one that quantizes them
   is refused by name, below); none has run. Another MLX conversion of 26B-A4B with a variant no `cpu` record holds
   is refused by name, naming the first tensor stored in that form and the form; its experts are never expanded.
-  E2B, E4B, 12B and 31B also run from a GGUF file (llama.cpp's `gemma4` architecture), admitted by its header,
-  never by its name: the size's shape, exactly the keys, tensors and kinds by place of the one file of that size that
-  has run, each the Q4_K_M file of the size's `unsloth` repository at its pinned revision
-  (`gemma-4-E2B-it-Q4_K_M.gguf`, `gemma-4-E4B-it-Q4_K_M.gguf`, `gemma-4-12b-it-Q4_K_M.gguf` and
-  `gemma-4-31B-it-Q4_K_M.gguf`), its tensors kept in their GGUF blocks (the attention and MLP projections Q4_K or
-  Q6_K, the token embedding, which is also its tied head, Q4_K; on E2B and E4B the per-layer embedding table Q5_K,
-  gathered a row a token, and the per-layer projection BF16; every other tensor F32, at f32). The 12B is read as
+  E2B, E4B, 12B, 31B and 26B-A4B also run from a GGUF file (llama.cpp's `gemma4` architecture), admitted by its
+  header, never by its name: the size's shape, exactly the keys and tensors of the one file of that size that has
+  run, and every kind at a place where a Gemma 4 GGUF that has run holds it. Those files are the Q4_K_M file of the
+  size's `unsloth` repository at its pinned revision (`gemma-4-E2B-it-Q4_K_M.gguf`, `gemma-4-E4B-it-Q4_K_M.gguf`,
+  `gemma-4-12b-it-Q4_K_M.gguf` and `gemma-4-31B-it-Q4_K_M.gguf`) and, for the 26B-A4B, the UD-Q4_K_M file
+  `gemma-4-26B-A4B-it-UD-Q4_K_M.gguf` of `unsloth/gemma-4-26B-A4B-it-GGUF`, each with its tensors kept in their GGUF
+  blocks: on the four Q4_K_M files the attention and MLP projections Q4_K or Q6_K and the token embedding, which is
+  also the tied head, Q4_K; on E2B and E4B the per-layer embedding table Q5_K, gathered a row a token, and the
+  per-layer projection BF16; on the 26B-A4B the attention and MLP projections and the token embedding (the tied
+  head) Q8_0, and its 128 experts (top 8) resident from its expert stacks as stored, each layer's gate and up halves
+  read from one fused Q4_K stack and its down stack Q5_1 (Q8_0 on the last layer); every other tensor F32, at f32.
+  Because the kinds are judged by place and not by size, a file of one size in another's kinds (an E2B file with
+  the 26B-A4B's `Q8_0` projections, say) is admitted too; no such file has run. The 12B is read as
   `Gemma4UnifiedForConditionalGeneration`, as its checkpoint is; the 12B and the 31B ship no value projection on
   their full-attention layers, whose keys are read as their values, and a file that ships one on some of those
   layers and not on others is refused by name. A desk reading and not a hardware run: on each file the engine gave
   the 16 greedy tokens of a reference run a layer at a time at f32 over the file's own tensors, dequantized (so the
   tokens are the 4-bit file's, not google's checkpoint's), and `caldrix run --backend cpu` and one `caldrix serve`
-  chat request on the file gave E2B's, E4B's and the 12B's first 8 and the 31B's first, each then stopping at the
-  end-of-turn token. E2B's runs were of the file on the machine and, for `caldrix run`, by its Hub name at that
-  revision (its header read from the Hub before the download); E4B's, the 12B's and the 31B's `caldrix run` named
-  the file by its Hub name, with the file already in the Hugging Face cache. caldrix's `needed` at the default
+  chat request on the file gave E2B's, E4B's, the 12B's and the 26B-A4B's first 8 and the 31B's first, each then
+  stopping at the end-of-turn token; on the 26B-A4B's every expert the engine selected, 8 on each of its 30 layers
+  at each of 33 positions, was the reference's. E2B's runs were of the file on the machine and, for `caldrix run`, by its Hub name at that
+  revision (its header read from the Hub before the download); E4B's, the 12B's, the 31B's and the 26B-A4B's
+  `caldrix run` named the file by its Hub name, with the file already in the Hugging Face cache. caldrix's `needed` at the default
   context was over every peak measured (peaks of the memory the processes held, which count the weights read
   through the file's mapping only in part): for E2B 5.2 GiB (2.6 GiB for `caldrix run`, 3.0 GiB for `serve`), for
   E4B 8.3 GiB (4.6 GiB for `caldrix run`, 4.3 GiB for `serve`), for the 12B 16.9 GiB, about 18.1 GB (9.7 GiB for
@@ -808,16 +816,18 @@ Every other architecture is refused by name. Within those, the import refuses:
   there caldrix refuses it at that context and admits it at `--ctx 512` (about 13.3 GB), by the same figure; no
   16 GB machine has run it. The 31B's `needed` at the default context is 37.8 GiB, so on the 32 GiB machine it
   ran on caldrix refuses it there before any weight is read; at `--ctx 512` it needs 26.6 GiB, and its runs were
-  at that context (19.6 GiB for `caldrix run`, 19.7 GiB for `serve`). The fit counts more than these runs held;
+  at that context (19.6 GiB for `caldrix run`, 19.7 GiB for `serve`). The 26B-A4B's `needed` at the default
+  context is 22.8 GiB (18.1 GiB for `caldrix run` and for `serve`). The fit counts more than these runs held;
   it is a bound before load, not a measurement. The file's own chat template is used, and its tokenizer is built
   from the file's own vocabulary; the file's end-of-turn, end and tool-response tokens must be the ids Gemma 4 gives
   them, or the file is refused by name. The 12B's file lists two tokens to suppress (`<audio|>` and `<image|>`);
   the list is read and checked (each a control token of the file's vocabulary, or the file is refused by name),
-  and nothing is suppressed, as from google's checkpoint. A 26B-A4B file is refused by name as a size not run from
-  a GGUF file, a file of any other shape as a size no record holds (naming its fields), a file of another type
-  (Q8_0 or Q5_K_M, say) by its `general.file_type`, and a part of a split file, an unknown key or tensor, a missing
-  tensor and any other kind in a place by name, from the file's header before any weight is read; no other GGUF
-  file of Gemma 4 has run.
+  and nothing is suppressed, as from google's checkpoint. A file of any other shape (another expert shape among them) is
+  refused as a size no record holds (naming its fields), a file of another type (Q8_0 or Q5_K_M, say) by its
+  `general.file_type`, and a part of a split file, an unknown key or tensor (a 26B-A4B file's gate and
+  up expert stacks stored apart among them), a missing tensor and a kind at a place where no Gemma 4 GGUF that has run holds
+  it, naming the tensor and the kind, from the file's header before any weight is read: another 26B-A4B file runs
+  only if it passes all of these, and no other GGUF file of Gemma 4 has run.
   No error bound and no speed are claimed for it. Every other lane (the browser's two tiers included, for a
   GGUF file too), `--dtype bf16`, `--weight-budget`, batched serving and speculative decoding are refused by
   name.
