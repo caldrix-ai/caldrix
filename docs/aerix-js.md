@@ -14,6 +14,10 @@ answers with a final or a limit is reached.
 npm install @caldrix-ai/caldrix @caldrix-ai/aerix
 ```
 
+Importing the package starts a WebAssembly module (the turn loop, inlined in the package's one file) and
+waits for it: the import uses top-level await, so your bundler's target must support it, and a
+page with a strict content security policy must allow `'wasm-unsafe-eval'` in `script-src`.
+
 ```ts
 import { Caldrix } from "@caldrix-ai/caldrix";
 import { Agent, tool } from "@caldrix-ai/aerix";
