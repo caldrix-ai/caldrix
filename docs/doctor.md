@@ -189,7 +189,8 @@ usable, `auto`'s refusal says on its `nvidia` line why it did not use a GPU
 - Linux. On any other system: `the AMD lane runs on Linux only`.
 - The HIP runtime (`libamdhip64.so`) loads and reports a device. The line reports what happened:
   the runtime did not load (with the loader's error), it loaded and reported no device, or a HIP call
-  failed. A GPU architecture other than `gfx942` is reported as a failed call.
+  failed. A GPU architecture other than `gfx942` and `gfx1100` is reported as a failed call. On a `gfx1100`
+  card the line says `chosen by --backend hip alone`: `--backend auto` does not choose that card.
 - hipBLASLt: a `libhipblaslt.so*` file under `$ROCM_PATH/lib`, or `/opt/rocm/lib` when `ROCM_PATH` is
   unset. The line names the directory it searched.
 - `ld.lld`: the `INFERNO_LLD` variable, else the `ld.lld` installed beside `caldrix`, else one on `PATH`.

@@ -70,7 +70,7 @@ Every refusal caldrix prints, with its cause and its fix. Each quoted message is
 
 > `ld.lld not found beside caldrix, in INFERNO_LLD or on PATH`
 
-**Cause.** In order: not Linux; `libamdhip64.so` did not load (the loader's error follows); it loaded and found no AMD GPU; a HIP call failed (a GPU architecture other than `gfx942` is reported here); no `libhipblaslt.so*` under `$ROCM_PATH/lib` (or `/opt/rocm/lib` when `ROCM_PATH` is unset); no `ld.lld`.
+**Cause.** In order: not Linux; `libamdhip64.so` did not load (the loader's error follows); it loaded and found no AMD GPU; a HIP call failed (a GPU architecture other than `gfx942` and `gfx1100` is reported here); no `libhipblaslt.so*` under `$ROCM_PATH/lib` (or `/opt/rocm/lib` when `ROCM_PATH` is unset); no `ld.lld`.
 
 **Fix.** Install the ROCm runtime and hipBLASLt where the message says it looked, or set `ROCM_PATH`. Put `ld.lld` beside `caldrix`, on `PATH`, or point `INFERNO_LLD` at it; the release archive ships one. See [doctor.md](doctor.md#hip).
 
