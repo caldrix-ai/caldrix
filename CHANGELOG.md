@@ -2,6 +2,25 @@
 
 Every caldrix release, newest first. Each release's notes on GitHub are its section here.
 
+## [Unreleased]
+
+### Added
+
+- dflow_2b, an image model, on the CPU lane: `caldrix run dflow-2b -p PROMPT -o OUT.png` with `--size WxH`
+  (default `512x512`, each side at most 4096 and `(W/16)·(H/16)` at most 4096), `--steps N` (1 to 1000, default 50), `--guidance S` (0 to 30, default 2.5) and `--seed N`;
+  `caldrix serve dflow-2b`, whose `POST /v1/images/generations` takes `steps` and `guidance` and answers with the
+  size, steps, guidance and seed it ran and `default_size` (whether the size was the lane's default), and stops a
+  request whose client has gone after the step it is on; `caldrix models info dflow-2b`, `caldrix models supported` and `caldrix
+  doctor` name it. Its two repos are downloaded from their publishers, and its three licences (Apache-2.0, the Gemma
+  Terms of Use, the DINOv3 License) are printed on the first download. Its memory is checked before any download.
+  On the real weights only 256×256 at four steps has run, at the desk; the default 512×512 and 50 steps have not.
+  Every other lane refuses it by name ([Generating an image with dflow_2b](https://caldrix.ai/docs/run#generating-an-image-with-dflow_2b)).
+
+### Changed
+
+- FLUX.2 klein 4B refuses `--steps` and `--guidance` (and a request's `steps` and `guidance`) by name: its preset
+  fixes them.
+
 ## [0.3.0] - 2026-11-27
 
 ### Changed

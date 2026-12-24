@@ -208,7 +208,7 @@ tokens proposed and accepted. No speed is claimed here.
 ## `POST /v1/images/generations`
 
 A server started on an image pipeline (`caldrix serve` on a directory holding `model_index.json`;
-[serve.md](serve.md#an-image-pipeline)) serves this
+[serve.md](serve.md#an-image-pipeline)), or on dflow_2b ([below](#dflow_2b)), serves this
 endpoint, `GET /v1/models` and `/healthz` instead of the text endpoints, which answer `400` naming it.
 It makes one PNG from a prompt with FLUX.2 klein 4B on the CPU lane or, on a Mac, the Metal lane. On the
 Metal lane this endpoint has answered one request at 256×256, once, on one Apple M1 Max, and its image was
@@ -252,6 +252,39 @@ image, each once, with no reference at those sizes, so neither was compared with
 speed is claimed on either lane. The prompt is padded
 to 512 tokens and its padding is encoded differently from the reference's, so an image from a prompt
 differs from the reference's more than one from the reference's own prompt encoding does.
+
+### dflow_2b
+
+A server started on dflow_2b (`caldrix serve dflow-2b` or a dflow_2b directory;
+[serve.md](serve.md#dflow_2b)) serves the same endpoint on the `cpu` lane, with two more fields and its own limits:
+
+```sh
+curl http://localhost:8425/v1/images/generations \
+  -H "Content-Type: application/json" \
+  -d '{"model": "dflow-2b", "prompt": "a red bicycle leaning against a white wall", "size": "256x256", "steps": 4, "seed": 11}'
+```
+
+| Field | Accepted |
+| --- | --- |
+| `model`, `n`, `response_format` | as above |
+| `prompt` | required: a non-empty string, at most 6,144 tokens (refused, never truncated) |
+| `size` | `"<W>x<H>"`, each side a multiple of 16 and at most 4096, and `(W/16)·(H/16)` at most 4096 (`"1024x1024"` is the largest square); absent or `null`, the lane's default, `"512x512"`; refused, never rounded |
+| `steps` | an integer from 1 to 1000; absent, 50 |
+| `guidance` | a number from 0 to 30; absent, 2.5 |
+| `seed` | as above: the same seed, prompt, size, steps and guidance give the same PNG on this machine and build (tested on a tiny generated model: this endpoint's PNG and `caldrix run`'s are each the library driver's for the same request); drawn fresh when absent |
+
+Any other field is refused by name, each refusal a `400` naming the field as `param`, before the request is
+queued; `steps` and `guidance` are refused by name on a FLUX.2 klein server, whose preset fixes them. The answer
+carries, beside klein's two keys, what the request ran:
+
+```text
+{"created": <unix seconds>, "data": [{"b64_json": "<the PNG, base64>"}], "size": "<W>x<H>", "default_size": <true when the body named no size>, "steps": <N>, "guidance": <G>, "seed": <N>}
+```
+
+The log line adds each request's steps and guidance to klein's facts, never the prompt. Each request loads and
+releases every stage. A request whose client goes while it is being generated is stopped after the step it is on
+(a step itself is not cut short) and the server takes the next request. No request has been sent to this endpoint on the real weights ([run.md](run.md#generating-an-image-with-dflow_2b)
+says what has run); no image quality or speed is claimed.
 
 ## `GET /v1/models`
 

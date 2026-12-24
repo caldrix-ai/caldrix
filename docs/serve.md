@@ -169,6 +169,28 @@ Hub only; no real download of the alias has run.
   pipeline whose encoder is shallower than klein's: three integers, strictly ascending, each at least 1
   and below the encoder's layer count, else refused by name. Unset, klein's layers are used.
 
+## dflow_2b
+
+`caldrix serve dflow-2b` (or `data-archetype/dflow_2b`, or a dflow_2b directory, [run.md](run.md#generating-an-image-with-dflow_2b))
+serves [`POST /v1/images/generations`](api.md#post-v1imagesgenerations) for dflow_2b instead of the text
+endpoints, on the `cpu` lane only. The alias is checked for memory and downloaded as `caldrix run` does it, its
+three licences printed when it is first downloaded, then served from the two repos' snapshots in the cache, as
+`dflow-2b`; a directory is checked for memory on its files and served under its own name.
+
+- One request is generated at a time, and no stage stays loaded between requests: each request loads and releases
+  the text encoder, the denoiser and the decoder in turn. The startup line names the lane, the endpoint, the
+  default size (`512x512`, the `cpu` lane's) and the limits a request's `size`, `steps` and `guidance` are held to.
+- Refused by name at startup, before anything is downloaded or loaded: a `--backend` other than `cpu`, a `--dtype`
+  other than `f32`, `--denoiser-weights` and `INFERNO_HIDDEN_STATE_LAYERS` (FLUX.2 klein's), a draft model,
+  `--max-batch` above `1`, `--speculate draft` and `--speculate ngram`, `--weight-budget`, `--admin`, and the sampling
+  flags, whatever their value (a request's `seed` seeds its image).
+- The text endpoints answer `400` naming the image endpoint, as on an image pipeline.
+
+What has run: tests at the desk on a tiny generated model only: the endpoint's requests in-process (no network), the
+alias's path against a local stand-in for the Hub up to one image from the started server's worker, and `caldrix
+serve` on a directory up to its startup line. `caldrix serve dflow-2b` has not been run on the real weights, and no
+request has been sent to it over HTTP.
+
 ## Speech
 
 `caldrix serve` on a speech model directory (one holding `gepard_config.json`: Gepard 1.0) serves

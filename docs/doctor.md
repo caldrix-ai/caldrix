@@ -65,6 +65,7 @@ model support
   image generation on nvidia: no
   image generation on hip: no
   image generation on cpu: yes (FLUX.2 klein 4B, CPU desk record)
+  image generation on cpu: yes (dflow_2b, 256×256 at four steps against the reference's modules; larger sizes and the 50-step preset not run)
 
 no kernel was launched; `caldrix run` is what shows a lane works
 ```
@@ -105,7 +106,9 @@ no kernel was launched; `caldrix run` is what shows a lane works
   where a run on record made images from a prompt (today FLUX.2 klein 4B, the `flux2-klein-4b` alias or a
   pipeline directory, on `cpu` and `metal`), with the record named in brackets — `CPU desk record` for the
   desk's run on the CPU lane, `one Apple M1 Max at 256x256` for the Metal lane's, which is all it covers
-  ([run.md](run.md#generating-an-image)) — else `no`. Like the rest of the block, it says what this build
+  ([run.md](run.md#generating-an-image)) — else `no`. dflow_2b (`dflow-2b`, or a dflow_2b directory) adds one line
+  of its own on `cpu`, the one lane it runs on, naming what has run of it and what has not
+  ([run.md](run.md#generating-an-image-with-dflow_2b)). Like the rest of the block, it says what this build
   supports, not what was probed on this machine: a Linux machine prints the `metal` line's `yes` too.
 - **The last line** is a reminder: the report comes from probes, and only `caldrix run` shows a lane
   actually works.

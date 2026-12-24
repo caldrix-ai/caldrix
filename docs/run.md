@@ -11,6 +11,7 @@ caldrix run <model> [-p PROMPT] [-i IMAGE]... [--system TEXT|@FILE] [--tools @FI
     [--draft-model DIR|ALIAS|REPO] [--temperature T] [--top-k N] [--top-p P] [--min-p M] [--repetition-penalty R] [--seed N]
     [serving flags]
 caldrix run <pipeline> -p PROMPT -o OUT.png [--size WxH] [--seed N] [--backend auto|cpu|metal] [serving flags]
+caldrix run dflow-2b -p PROMPT -o OUT.png [--size WxH] [--seed N] [--steps N] [--guidance S] [--backend auto|cpu] [serving flags]
 caldrix run <speech> -p TEXT -o FILE.wav [--codec FILE] [--frames-out FILE] [--temperature T] [--top-k N]
     [--repetition-penalty R] [--seed N] [--cpu-isa ISA] [--threads N]
 ```
@@ -23,7 +24,8 @@ The model comes first; flags follow it.
 
 1. **A directory** holding `config.json`, a supported tokenizer ([the models page](models.md#what-is-downloaded) lists them) and
    `*.safetensors`, or an image pipeline directory holding `model_index.json`
-   ([Generating an image](#generating-an-image)), or a speech model directory holding `gepard_config.json`
+   ([Generating an image](#generating-an-image)), or a dflow_2b directory holding `release.json` and `config.json`
+   ([Generating an image with dflow_2b](#generating-an-image-with-dflow_2b)), or a speech model directory holding `gepard_config.json`
    ([Speaking text](#speaking-text)). An existing directory
    always wins. An argument starting with `./`, `/` or `~` that is neither a directory nor a
    file is refused as `no such directory`.
@@ -33,7 +35,8 @@ The model comes first; flags follow it.
 3. **An alias**: `smollm2`, `smollm2-instruct` (from v0.1.2), `llama-8b`, `qwen3-0.6b`, `qwen3-8b`,
    `qwen3-30b-a3b`, `decider-0.8b`, `smolvlm-256m` or `flux2-klein-4b` (an image pipeline,
    [Generating an image](#generating-an-image)), each a Hugging Face repo pinned to a revision
-   ([models.md](models.md)).
+   ([models.md](models.md)). `dflow-2b` names the dflow_2b image model, two Hugging Face repos each pinned to a
+   revision ([Generating an image with dflow_2b](#generating-an-image-with-dflow_2b)).
 4. **A Hugging Face repo id**, `owner/name` or `owner/name@revision`. Without `@revision` it is `main`.
 5. **One GGUF file of a Hugging Face repo**, `owner/name[@revision]:<quant>` (`unsloth/Qwen3.5-0.8B-GGUF:Q6_K`)
    or `owner/name[@revision]:<file>.gguf` ([models.md](models.md#gguf-files-of-a-hugging-face-repo)).
@@ -249,6 +252,68 @@ image was made outside `caldrix run` with no reference. On that Mac `caldrix run
 was compared with anything. The Metal lane has not been run on another Apple chip or on a Mac with less memory than that one.
 No image quality or speed is claimed.
 
+## Generating an image with dflow_2b
+
+`dflow-2b` names dflow_2b, an image model in two Hugging Face repos, each pinned to a revision:
+`data-archetype/dflow_2b` (its text encoder and its denoiser) and `data-archetype/dinac3_96` (its pixel decoder)
+([models.md](models.md#dflow_2b)). The repo id `data-archetype/dflow_2b`, bare or at its pinned revision, names it
+too; another revision is refused by name, and so is a `:selector` (the model has no variant to select). A directory
+holding `release.json` and `config.json` (and no `model_index.json`) is dflow_2b's own layout, its decoder's
+`config.json` and `decoder_v3.safetensors` in `decoder/`. It makes one PNG from one prompt on the `cpu` lane only.
+
+```text
+caldrix run dflow-2b -p PROMPT -o OUT.png [--size WxH] [--seed N] [--steps N] [--guidance S] [--backend auto|cpu] [serving flags]
+```
+
+```sh
+caldrix run dflow-2b -p "a red bicycle leaning against a white wall" -o bicycle.png --size 256x256 --steps 4 --seed 11
+```
+
+- `-p` and `-o` are required, as for a pipeline above: no chat, no screen, the PNG written whole or not at all, its
+  temporary file created before anything is downloaded and removed by Ctrl-C (or a `SIGTERM`). A run without `-p`
+  and `-o` is refused pointing at this form.
+- `--size WxH`: each side a multiple of 16 and at most 4096, the largest side the PNG is written at, and `(W/16)·(H/16)`
+  at most 4096 (`1024x1024` is the largest square); a size outside that is refused naming `--size`, never rounded. Without it the size is the lane's default, `512x512` on the
+  `cpu` lane (`832x1216` is the default a GPU lane would take; no GPU lane runs the model).
+- `--steps N`: the denoising steps, 1 to 1000; default 50.
+- `--guidance S`: the guidance scale, a finite number from 0 to 30; default 2.5.
+- `--seed N` seeds all of the run's noise: the same seed, prompt, size, steps and guidance give the same PNG on this
+  machine and build. Without it a seed is drawn, and the stderr line names it. The same seed gives a different image
+  from the reference implementation's: Inferno draws its own noise, and no seed parity with it is claimed.
+- A value out of range, `--steps 0` or `--guidance nan` among them, is refused naming the flag as typed before any
+  download or model file is opened; a value that is not a number is a usage error (exit status 2).
+- `--backend auto` and `--backend cpu` take the `cpu` lane; `metal`, `hip` and `nvidia` are refused by name before
+  any download. The model runs at f32: a `--dtype` other than `f32` is refused, and so is `--denoiser-weights`
+  (FLUX.2 klein's flag). The chat flags and the text sampling flags are refused by name, as for a pipeline above.
+- `--steps` and `--guidance` belong to dflow_2b alone: FLUX.2 klein refuses them by name (its preset fixes them),
+  and a text model refuses them naming dflow_2b.
+- The memory is checked before any download (for the alias, on its pinned file sizes; for a directory, on its files
+  on disk): the largest stage held at f32, the denoiser, plus a fixed overhead, 8.45 GiB for the pinned files. The
+  image size is not counted, so this is a lower bound ("needs at least"), not a promise that the run fits; a
+  machine below it is refused by name. There is no force flag.
+- The weights are downloaded from their publishers' two repos into the Hugging Face cache, by a fixed list of files
+  whose listed sizes and SHA-256 must equal the pins before any weight is requested (the downloaded bytes are held
+  to the pinned sizes, not hashed), and run from the cache after with no request. One stage is
+  held at a time: the text encoder is released before the denoiser loads, and the denoiser before the decoder.
+
+The first run that downloads the model prints its three licences on stderr, one line each. Read them before you use
+the model:
+
+- the denoiser: Apache-2.0 ([`LICENSE`](https://huggingface.co/data-archetype/dflow_2b/blob/75e625e5e7066c2e7645f9fd7f58c52c95c295d5/LICENSE));
+- the text encoder: the Gemma Terms of Use ([`text_encoder/LICENSE-GEMMA.md`](https://huggingface.co/data-archetype/dflow_2b/blob/75e625e5e7066c2e7645f9fd7f58c52c95c295d5/text_encoder/LICENSE-GEMMA.md));
+- the decoder's weights: the DINOv3 License ([`LICENSE-DINOV3.md`](https://huggingface.co/data-archetype/dinac3_96/blob/435bcb2ea17b47d59dd8110d1e308dd131932bd6/LICENSE-DINOV3.md)).
+
+stderr then has one line per step, `caldrix: step <i> of <n>`, and ends with two lines: `caldrix: wrote <path>
+(<W>x<H>, seed <N>, <S> steps, guidance <G>)`, where `, the CPU lane's default size` follows the size when `--size`
+was not given, then the figures line klein's run prints (the time of each stage, the time to image, the peak
+resident memory and the resident memory after each stage). They are this run's own readings, not a benchmark. stdout
+stays empty.
+
+What has run, at the desk on the CPU lane: on the real weights, 256×256 at four steps only, with each
+stage compared against the reference's own modules, and `caldrix run dflow-2b` once at 256×256, four steps, seed 11,
+which wrote its PNG. The default 512×512 and the default 50 steps have not been run at the desk, nor any other size
+or step count on the real weights. No image quality or speed is claimed.
+
 ## Speaking text
 
 A speech model — a Gepard 1.0 directory (it holds `gepard_config.json` beside its `config.json`), or a Hugging Face
@@ -316,10 +381,12 @@ file rounded those weights to F16. No sound quality or speed is claimed.
 | Flag | Meaning | Default |
 | --- | --- | --- |
 | `-p PROMPT`, `--prompt PROMPT` | answer this prompt and exit | chat |
-| `-o OUT.png`, `--output OUT.png` | an image pipeline or a speech model only: write the PNG ([Generating an image](#generating-an-image)) or the WAV ([Speaking text](#speaking-text)) here | none; required for a pipeline, and for a speech model without `--frames-out` |
+| `-o OUT.png`, `--output OUT.png` | an image pipeline, dflow_2b or a speech model only: write the PNG ([Generating an image](#generating-an-image)) or the WAV ([Speaking text](#speaking-text)) here | none; required for a pipeline and dflow_2b, and for a speech model without `--frames-out` |
 | `--codec FILE` | a speech model only: the codec decoder GGUF to decode with | the file beside the model; for a repo id, the pinned codec |
 | `--frames-out FILE` | a speech model only: also write the codec frames as JSON | none |
-| `--size WxH` | an image pipeline only: the image's width and height, each a multiple of 16 | `1024x1024` |
+| `--size WxH` | an image pipeline or dflow_2b only: the image's width and height, each a multiple of 16 | `1024x1024`; for dflow_2b, `512x512` on the `cpu` lane ([Generating an image with dflow_2b](#generating-an-image-with-dflow_2b)) |
+| `--steps N` | dflow_2b only: the denoising steps, 1 to 1000 | `50` |
+| `--guidance S` | dflow_2b only: the guidance scale, 0 to 30 | `2.5` |
 | `-i IMAGE`, `--image IMAGE` | attach a PNG or JPEG file to the first message; repeatable, up to 8 ([Images](#images)) | none |
 | `--tools @FILE` | with `-p`: the tools the model may call, a JSON array in `FILE` ([Tools](#tools)) | none |
 | `--tool-choice auto\|none\|required\|NAME` | with `--tools`: `none` reads no call from the answer; `required` or a tool's name forces a call | `auto` |

@@ -73,7 +73,8 @@ expert cache), at a context of at most 2,560 tokens. Run at the desk, in headles
 on the same machine: the published set gave the reference's 16 greedy tokens, tokens only
 ([Qwen4 in the browser](#what-the-import-refuses)). The WebGPU tier refuses it.
 FLUX.2 klein 4B, an image pipeline, makes images
-from a prompt on the `cpu` and `metal` lanes ([Image pipelines](#image-pipelines)).
+from a prompt on the `cpu` and `metal` lanes ([Image pipelines](#image-pipelines)), and dflow_2b, an image model,
+on the `cpu` lane alone ([dflow_2b](#dflow_2b)).
 
 ## Aliases
 
@@ -171,6 +172,39 @@ least": the memory figure is a lower bound), before any weight or tokenizer file
 A GGUF denoiser (`--denoiser-weights`, [serve.md](serve.md#an-image-pipeline)) is read in Black Forest
 Labs' layout and widened to f32 as it loads; a file holding Q5_K tensors (unsloth's Q4_K_M) is refused by
 name, and there is no quantized pipeline alias.
+
+## dflow_2b
+
+`dflow-2b` (or the repo id `data-archetype/dflow_2b`, bare or at its pinned revision) is dflow_2b, an image model
+made of two Hugging Face repos, each fetched at its pin from its publisher: `data-archetype/dflow_2b` at
+`75e625e5e7066c2e7645f9fd7f58c52c95c295d5` (its text encoder, `text_encoder/model.safetensors` and its tokenizer, and
+its denoiser, `model.safetensors`, with four configuration files) and `data-archetype/dinac3_96` at
+`435bcb2ea17b47d59dd8110d1e308dd131932bd6` (its pixel decoder, `decoder_v3.safetensors`, with its `config.json`).
+No other file of either repo is fetched, and no code in them is run. It is not a row of the alias table above.
+`caldrix run` makes one PNG from a prompt with it ([run.md](run.md#generating-an-image-with-dflow_2b)) and
+`caldrix serve` serves it ([serve.md](serve.md#dflow_2b)), on the `cpu` lane alone: every other lane refuses it by
+name, as do `caldrix pool`, the browser build, tunix and rankix.
+
+Its three parts carry three licences, as its repos state them. `caldrix` prints them when it first downloads the
+model, and `caldrix models info dflow-2b` names them with their links:
+
+| Part | Licence |
+| --- | --- |
+| the denoiser | Apache-2.0 ([`LICENSE`](https://huggingface.co/data-archetype/dflow_2b/blob/75e625e5e7066c2e7645f9fd7f58c52c95c295d5/LICENSE)) |
+| the text encoder | the Gemma Terms of Use ([`text_encoder/LICENSE-GEMMA.md`](https://huggingface.co/data-archetype/dflow_2b/blob/75e625e5e7066c2e7645f9fd7f58c52c95c295d5/text_encoder/LICENSE-GEMMA.md)) |
+| the decoder's weights | the DINOv3 License ([`LICENSE-DINOV3.md`](https://huggingface.co/data-archetype/dinac3_96/blob/435bcb2ea17b47d59dd8110d1e308dd131932bd6/LICENSE-DINOV3.md)) |
+
+Read them before you use the model: the Gemma terms and the DINOv3 License each restrict how it may be used.
+
+Its limits are the engine's: a size whose sides are multiples of 16, each at most 4096, with `(W/16)·(H/16)` at most
+4096 (`1024x1024` is the largest square), by default `512x512` on the
+`cpu` lane (`832x1216` would be a GPU lane's, and no GPU lane runs it); 1 to 1000 steps, by default 50; a guidance
+scale from 0 to 30, by default 2.5; a prompt of at most 6,144 tokens. Its memory is checked before any download,
+the largest stage held at f32 plus a fixed overhead, 8.45 GiB for the pinned files; that is a lower bound, and the
+image size is not counted. The same seed gives a different image from the reference implementation's, which draws
+its noise another way. What has run is on the `cpu` lane at the desk: 256×256 at four steps on the real weights
+against the reference's own modules, and one `caldrix run` at those settings. The default 512×512 and the default 50
+steps have not been run at the desk. Nothing about image quality or speed is claimed.
 
 ## Ollama tags
 
@@ -396,6 +430,11 @@ first candidate that passes its checks on this machine; declared speculator head
 checkpoints are not drafts in this release. When an earlier run on this machine settled a candidate, a line
 `last run on this machine: <draft> was turned off` or `<draft> stayed on` follows, with no figure
 ([run.md](run.md#speculative-decoding)).
+
+`caldrix models info dflow-2b` (or `data-archetype/dflow_2b`) opens no index and makes no request: it prints
+dflow_2b's two pins, its lane, its default size per lane, its limits, its memory lower bound, what has run and its
+three licences ([dflow_2b](#dflow_2b)). `caldrix models supported` lists it under its class, `DFlow2B`, which runs on
+the `cpu` lane only.
 
 `--json` prints the result as JSON. A fractional number the index stores at 32-bit precision, such as an
 adapter's `lora_alpha` in `caldrix models info --json`'s `entry`, is printed as the shortest decimal that
