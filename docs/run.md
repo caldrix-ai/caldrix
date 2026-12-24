@@ -309,10 +309,13 @@ was not given, then the figures line klein's run prints (the time of each stage,
 resident memory and the resident memory after each stage). They are this run's own readings, not a benchmark. stdout
 stays empty.
 
-What has run, at the desk on the CPU lane: on the real weights, 256×256 at four steps only, with each
+What has run, at the desk on the CPU lane: on the real weights, 256×256 at four steps, with each
 stage compared against the reference's own modules, and `caldrix run dflow-2b` once at 256×256, four steps, seed 11,
-which wrote its PNG. The default 512×512 and the default 50 steps have not been run at the desk, nor any other size
-or step count on the real weights. No image quality or speed is claimed.
+which wrote its PNG. The default 512×512 and 50 steps have run once at the desk through `caldrix run` (that run's peak resident
+memory reading, 12.73 GiB), beside the reference's modules in f32, given the engine's own noise for that seed: the two images differ in 520 of
+786,432 bytes, each by one level, and both show the same subject. `caldrix serve dflow-2b` has answered two requests
+at 256×256 and four steps on the real weights. No other size or step count has run on the real weights, nor a request
+to `serve` at the defaults. No image quality or speed is claimed.
 
 ## Speaking text
 

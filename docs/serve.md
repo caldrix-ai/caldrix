@@ -186,10 +186,11 @@ three licences printed when it is first downloaded, then served from the two rep
   flags, whatever their value (a request's `seed` seeds its image).
 - The text endpoints answer `400` naming the image endpoint, as on an image pipeline.
 
-What has run: tests at the desk on a tiny generated model only: the endpoint's requests in-process (no network), the
+What has run: tests at the desk on a tiny generated model: the endpoint's requests in-process (no network), the
 alias's path against a local stand-in for the Hub up to one image from the started server's worker, and `caldrix
-serve` on a directory up to its startup line. `caldrix serve dflow-2b` has not been run on the real weights, and no
-request has been sent to it over HTTP.
+serve` on a directory up to its startup line. `caldrix serve dflow-2b` has been run on the real weights at the desk: two
+requests at 256×256 and four steps, answered with one image, byte for byte the one `caldrix run` wrote for the same
+request. No request has been sent to it at 512×512 or at 50 steps.
 
 ## Speech
 

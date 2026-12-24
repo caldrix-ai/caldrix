@@ -204,7 +204,10 @@ the largest stage held at f32 plus a fixed overhead, 8.45 GiB for the pinned fil
 image size is not counted. The same seed gives a different image from the reference implementation's, which draws
 its noise another way. What has run is on the `cpu` lane at the desk: 256×256 at four steps on the real weights
 against the reference's own modules, and one `caldrix run` at those settings. The default 512×512 and the default 50
-steps have not been run at the desk. Nothing about image quality or speed is claimed.
+steps have run once at the desk through `caldrix run`, beside the reference's modules in f32, given the engine's own noise for that seed (the
+two images differ in 520 of 786,432 bytes, each by one level), and `caldrix serve dflow-2b` answered two 256×256
+four-step requests; no other size or step count has run on the real weights. Nothing about image quality or speed is
+claimed.
 
 ## Ollama tags
 

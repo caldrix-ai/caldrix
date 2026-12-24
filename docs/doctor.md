@@ -65,7 +65,7 @@ model support
   image generation on nvidia: no
   image generation on hip: no
   image generation on cpu: yes (FLUX.2 klein 4B, CPU desk record)
-  image generation on cpu: yes (dflow_2b, 256×256 at four steps against the reference's modules; larger sizes and the 50-step preset not run)
+  image generation on cpu: yes (dflow_2b, 256×256 at four steps against the reference's modules; the default 512×512 at 50 steps once, one prompt and one seed, beside the reference's modules' image; other sizes and step counts not run)
 
 no kernel was launched; `caldrix run` is what shows a lane works
 ```
