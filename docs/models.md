@@ -200,8 +200,11 @@ Its limits are the engine's: a size whose sides are multiples of 16, each at mos
 4096 (`1024x1024` is the largest square), by default `512x512` on the
 `cpu` lane (`832x1216` would be a GPU lane's, and no GPU lane runs it); 1 to 1000 steps, by default 50; a guidance
 scale from 0 to 30, by default 2.5; a prompt of at most 6,144 tokens. Its memory is checked before any download,
-the largest stage held at f32 plus a fixed overhead, 8.45 GiB for the pinned files; that is a lower bound, and the
-image size is not counted. The same seed gives a different image from the reference implementation's, which draws
+the largest stage held at f32 plus a fixed overhead, 8.45 GiB for the pinned files (under `--weights int8` the
+denoiser's stage is twice `model.safetensors` less three times `model_int8.safetensors`); that is a lower bound, and
+the image size is not counted. `--weights int8` also reads the denoiser's published 8-bit weights,
+`model_int8.safetensors` of `data-archetype/dflow_2b` at the same pin (1,913,546,368 bytes, about 1.9 GB more to
+fetch, fetched only for that choice, `cpu` lane only; [run.md](run.md#generating-an-image-with-dflow_2b)). The same seed gives a different image from the reference implementation's, which draws
 its noise another way. What has run is on the `cpu` lane at the desk: 256×256 at four steps on the real weights
 against the reference's own modules, and one `caldrix run` at those settings. The default 512×512 and the default 50
 steps have run once at the desk through `caldrix run`, beside the reference's modules in f32, given the engine's own noise for that seed (the
@@ -485,8 +488,8 @@ checkpoints are not drafts in this release. When an earlier run on this machine 
 ([run.md](run.md#speculative-decoding)).
 
 `caldrix models info dflow-2b` (or `data-archetype/dflow_2b`) opens no index and makes no request: it prints
-dflow_2b's two pins, its lane, its default size per lane, its limits, its memory lower bound, what has run and its
-three licences ([dflow_2b](#dflow_2b)). `caldrix models supported` lists it under its class, `DFlow2B`, which runs on
+dflow_2b's two pins, its lane, its default size per lane, its limits, its memory lower bound for each of the two weights choices, what has run and its
+three licences ([dflow_2b](#dflow_2b)); it names the 8-bit weights file too, fetched only for `--weights int8`. `caldrix models supported` lists it under its class, `DFlow2B`, which runs on
 the `cpu` lane only.
 
 `--json` prints the result as JSON. A fractional number the index stores at 32-bit precision, such as an

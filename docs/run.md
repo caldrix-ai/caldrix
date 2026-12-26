@@ -267,7 +267,7 @@ holding `release.json` and `config.json` (and no `model_index.json`) is dflow_2b
 `config.json` and `decoder_v3.safetensors` in `decoder/`. It makes one PNG from one prompt on the `cpu` lane only.
 
 ```text
-caldrix run dflow-2b -p PROMPT -o OUT.png [--size WxH] [--seed N] [--steps N] [--guidance S] [--backend auto|cpu] [serving flags]
+caldrix run dflow-2b -p PROMPT -o OUT.png [--size WxH] [--seed N] [--steps N] [--guidance S] [--weights bf16|int8] [--backend auto|cpu] [serving flags]
 ```
 
 ```sh
@@ -282,6 +282,21 @@ caldrix run dflow-2b -p "a red bicycle leaning against a white wall" -o bicycle.
   `cpu` lane (`832x1216` is the default a GPU lane would take; no GPU lane runs the model).
 - `--steps N`: the denoising steps, 1 to 1000; default 50.
 - `--guidance S`: the guidance scale, a finite number from 0 to 30; default 2.5.
+- `--weights bf16|int8`: which of the denoiser's weight files the run reads; default `bf16`. `int8` reads the
+  published 8-bit weights of the denoiser's 120 linear layers from `model_int8.safetensors`, beside
+  `model.safetensors` (both files are needed). Each of those layers multiplies its input, rotated in groups, by
+  8-bit codes and a scale per row, and the activations stay float; the run's other stages are unchanged. The
+  choice is the `cpu` lane's and dflow_2b's alone. `int8` fetches 1,913,546,368 bytes (about 1.9 GB) more than
+  `bf16`, and only when asked for: a `bf16` run never fetches, opens or checks that file, so its result is the
+  same whether the file is there, missing or damaged. A value other than `bf16` or `int8`, an empty one, the
+  flag twice or no value is a usage error naming `--weights` (exit status 2). `--weights` on another model
+  (FLUX.2 klein, a speech model or a text model) is refused by name, and `--weights int8` with a `--backend`
+  other than `cpu` is refused by name before anything is fetched. `int8` on a directory without
+  `model_int8.safetensors` is refused naming the file and the flag, before any weight is read (`<dir>:
+  --weights int8 needs model_int8.safetensors in the model directory, and it is not there`); with the Hugging Face
+  offline variable set over a snapshot that has the model but not that file, it is refused naming the file and the
+  flag (`... --weights int8 needs it: run once online with --weights int8`). Its image is not the `bf16`
+  image: see the readings below.
 - `--seed N` seeds all of the run's noise: the same seed, prompt, size, steps and guidance give the same PNG on this
   machine and build. Without it a seed is drawn, and the stderr line names it. The same seed gives a different image
   from the reference implementation's: Inferno draws its own noise, and no seed parity with it is claimed.
@@ -293,12 +308,17 @@ caldrix run dflow-2b -p "a red bicycle leaning against a white wall" -o bicycle.
 - `--steps` and `--guidance` belong to dflow_2b alone: FLUX.2 klein refuses them by name (its preset fixes them),
   and a text model refuses them naming dflow_2b.
 - The memory is checked before any download (for the alias, on its pinned file sizes; for a directory, on its files
-  on disk): the largest stage held at f32, the denoiser, plus a fixed overhead, 8.45 GiB for the pinned files. The
-  image size is not counted, so this is a lower bound ("needs at least"), not a promise that the run fits; a
+  on disk): the largest stage held at f32, the denoiser, plus a fixed overhead, 8.45 GiB for the pinned files. Under
+  `--weights int8` the denoiser's stage is twice `model.safetensors` less three times `model_int8.safetensors` (the
+  quantized layers' float bytes swapped for their 8-bit ones; the 8-bit file's size stands in for its element
+  count, which keeps it a lower bound), and the largest stage is taken again under the choice. The image size is
+  not counted, so this is a lower bound ("needs at least"), not a promise that the run fits; a
   machine below it is refused by name. There is no force flag.
 - The weights are downloaded from their publishers' two repos into the Hugging Face cache, by a fixed list of files
   whose listed sizes and SHA-256 must equal the pins before any weight is requested (the downloaded bytes are held
-  to the pinned sizes, not hashed), and run from the cache after with no request. One stage is
+  to the pinned sizes, not hashed), and run from the cache after with no request. `model_int8.safetensors` is on that
+  list for `--weights int8` alone, under the same checks, and the file's header and scales are checked when it is
+  opened, before any weight is used. One stage is
   held at a time: the text encoder is released before the denoiser loads, and the denoiser before the decoder.
 
 The first run that downloads the model prints its three licences on stderr, one line each. Read them before you use
@@ -309,7 +329,7 @@ the model:
 - the decoder's weights: the DINOv3 License ([`LICENSE-DINOV3.md`](https://huggingface.co/data-archetype/dinac3_96/blob/435bcb2ea17b47d59dd8110d1e308dd131932bd6/LICENSE-DINOV3.md)).
 
 stderr then has one line per step, `caldrix: step <i> of <n>`, and ends with two lines: `caldrix: wrote <path>
-(<W>x<H>, seed <N>, <S> steps, guidance <G>)`, where `, the CPU lane's default size` follows the size when `--size`
+(<W>x<H>, seed <N>, <S> steps, guidance <G>, weights <bf16 or int8>)`, where `, the CPU lane's default size` follows the size when `--size`
 was not given, then the figures line klein's run prints (the time of each stage, the time to image, the peak
 resident memory and the resident memory after each stage). They are this run's own readings, not a benchmark. stdout
 stays empty.
@@ -321,6 +341,38 @@ memory reading, 12.73 GiB), beside the reference's modules in f32, given the eng
 786,432 bytes, each by one level, and both show the same subject. `caldrix serve dflow-2b` has answered two requests
 at 256×256 and four steps on the real weights. No other size or step count has run on the real weights, nor a request
 to `serve` at the defaults. No image quality or speed is claimed.
+
+What has run with `--weights int8`, at the desk on the CPU lane, on one x86-64 machine
+under load, once each, at the case above (the prompt "a red fox in the snow", 512×512, 50 steps, seed 11, guidance
+2.5): the library call that `caldrix run` makes, from the published snapshots, wrote one image from the 8-bit
+weights, and `caldrix run dflow-2b --weights int8` itself ran once, at 256×256 and four steps (below). These are readings, not benchmarks and not gates:
+
+- The image is 690 of 786,432 bytes (each by one level, PSNR 78.70 dB) from the image a reference computation of the
+  same weight-only arithmetic in f32 wrote, and 444,572 bytes (largest difference 213, PSNR 28.57 dB) from the
+  reference's float image, and 444,535 bytes (largest 213, PSNR 28.57 dB) from the engine's own `bf16` image (that
+  `bf16` image is 520 bytes from the reference's float image). The
+  8-bit image is nearer the 8-bit reference than the float one by a factor of about 10^5 in summed squared byte
+  difference (690 against 71,000,106), and that ordering is all the test asserts: no distance bound is set.
+  The reference computation is "the reference's weight-only arithmetic in f32", not the authors' own 8-bit module,
+  so it is not the published 8-bit model's output.
+- The run's peak resident memory (`VmHWM`) was 6.99 GiB for `int8` and 12.71 GiB for `bf16` (one choice per
+  process; the engine's `int8` image is not a committed fixture, its PNG's sha256 was
+  `4dcc2fc2313668c2a1d38d59a6a63bbc40eafa0beb1c98e15db1ba8e0fb5f1ef`). These are one-run readings on a loaded desk; the precheck's bound above is a lower
+  bound and not either figure.
+- A `bf16` run through the same library call reproduced the committed `bf16` image byte for byte.
+- `caldrix run dflow-2b --weights int8 -p "a red bicycle leaning against a white wall" --size 256x256 --steps 4
+  --seed 11` ran once through the released `caldrix` binary, exit 0, and wrote a 256×256 image whose summary line
+  ends `weights int8`; the same command without `--weights` ran once and ended `weights bf16`. Both pinned snapshots
+  were already in the Hugging Face cache, so that run fetched nothing. Their summary lines' peak resident memory was
+  5.31 GiB for `int8` and 12.25 GiB for `bf16` at that size. One run each on a loaded desk, no oracle image exists
+  at that size, and nothing here is a timing, a speed comparison of the two choices or a quality claim.
+
+Not run: any ISA row but the desk's, any lane but the CPU, the browser tiers, a Mac, the authors' 8-bit activation
+mode (only the weight-only arithmetic exists), `caldrix run dflow-2b --weights int8` at 512×512 and 50 steps, `caldrix serve` on the
+real weights (the server was run on a tiny generated model and a local stand-in for the Hub), any comparison with the
+reference at 256×256, a fetch of `model_int8.safetensors` from the
+real Hub by `caldrix` (the file was fetched and checked by the desk's oracle download task), and the reference at
+real size against the authors' 8-bit module. No int8 image quality or speed is claimed.
 
 ## Speaking text
 
@@ -395,6 +447,7 @@ file rounded those weights to F16. No sound quality or speed is claimed.
 | `--size WxH` | an image pipeline or dflow_2b only: the image's width and height, each a multiple of 16 | `1024x1024`; for dflow_2b, `512x512` on the `cpu` lane ([Generating an image with dflow_2b](#generating-an-image-with-dflow_2b)) |
 | `--steps N` | dflow_2b only: the denoising steps, 1 to 1000 | `50` |
 | `--guidance S` | dflow_2b only: the guidance scale, 0 to 30 | `2.5` |
+| `--weights bf16\|int8` | dflow_2b only, `cpu` lane: which denoiser weights to read; `int8` needs `model_int8.safetensors` too (1.9 GB more to fetch) ([Generating an image with dflow_2b](#generating-an-image-with-dflow_2b)) | `bf16` |
 | `-i IMAGE`, `--image IMAGE` | attach a PNG or JPEG file to the first message; repeatable, up to 8 ([Images](#images)) | none |
 | `--tools @FILE` | with `-p`: the tools the model may call, a JSON array in `FILE` ([Tools](#tools)) | none |
 | `--tool-choice auto\|none\|required\|NAME` | with `--tools`: `none` reads no call from the answer; `required` or a tool's name forces a call | `auto` |

@@ -278,10 +278,12 @@ queued; `steps` and `guidance` are refused by name on a FLUX.2 klein server, who
 carries, beside klein's two keys, what the request ran:
 
 ```text
-{"created": <unix seconds>, "data": [{"b64_json": "<the PNG, base64>"}], "size": "<W>x<H>", "default_size": <true when the body named no size>, "steps": <N>, "guidance": <G>, "seed": <N>}
+{"created": <unix seconds>, "data": [{"b64_json": "<the PNG, base64>"}], "size": "<W>x<H>", "default_size": <true when the body named no size>, "steps": <N>, "guidance": <G>, "weights": "<bf16 or int8>", "seed": <N>}
 ```
 
-The log line adds each request's steps and guidance to klein's facts, never the prompt. Each request loads and
+`weights` is the server's own choice (`--weights bf16|int8`, `bf16` when absent; `int8` reads the denoiser's 8-bit
+weights, [run.md](run.md#generating-an-image-with-dflow_2b)), not a request field: a body
+naming it is refused as any other unknown field. The log line adds each request's steps and guidance to klein's facts, never the prompt. Each request loads and
 releases every stage. A request whose client goes while it is being generated is stopped after the step it is on
 (a step itself is not cut short) and the server takes the next request. No request has been sent to this endpoint on the real weights ([run.md](run.md#generating-an-image-with-dflow_2b)
 says what has run); no image quality or speed is claimed.

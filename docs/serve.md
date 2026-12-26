@@ -89,6 +89,7 @@ download starts.
 | `--prefill-attention rows\|tiles` | AMD lane only: the prefill attention kernel's spelling; `tiles` needs `--max-batch 8`, a bf16 Llama model and, with `--prefill-chunk N`, `N` a multiple of 32, and is refused otherwise | `rows` |
 | `--batch-attention rows\|grouped` | AMD lane only: the batched attention kernels' spelling | `rows` |
 | `--sampler device\|host` | AMD lane only, with `--max-batch 8`: where a sampled token is picked, on the GPU or on the CPU ([api.md](api.md#sampling)) | `device` |
+| `--weights bf16\|int8` | dflow_2b only, `cpu` lane: which denoiser weights the server reads for every request; `int8` needs `model_int8.safetensors` beside `model.safetensors` (1.9 GB more to fetch) ([dflow_2b](#dflow_2b)) | `bf16` |
 | `--denoiser-weights FILE` | an image pipeline only: read the denoiser from this GGUF file instead of `transformer/`; it runs in f32 ([An image pipeline](#an-image-pipeline)) | the pipeline's `transformer/` |
 | `--draft-model DIR\|ALIAS\|REPO` | speculate with this draft model on a lane that can check a draft (`speculation=yes` in [doctor.md](doctor.md)); a draft that fails its checks falls back to n-gram lookup, with a stderr line ([run.md](run.md#speculative-decoding)) | none |
 | `--admin` | open the variant-swap admin endpoint, on loopback only; needs `--admin-port` | off |
@@ -179,7 +180,16 @@ three licences printed when it is first downloaded, then served from the two rep
 
 - One request is generated at a time, and no stage stays loaded between requests: each request loads and releases
   the text encoder, the denoiser and the decoder in turn. The startup line names the lane, the endpoint, the
-  default size (`512x512`, the `cpu` lane's) and the limits a request's `size`, `steps` and `guidance` are held to.
+  default size (`512x512`, the `cpu` lane's), the weights (`weights bf16` or `weights int8`) and the limits a
+  request's `size`, `steps` and `guidance` are held to.
+- `--weights bf16|int8` (default `bf16`) is the server's choice for every request, as `caldrix run` takes it
+  ([run.md](run.md#generating-an-image-with-dflow_2b)): `int8` reads the published 8-bit weights of the denoiser's
+  linear layers and needs `model_int8.safetensors` too, fetched (1,913,546,368 bytes, about 1.9 GB) only for it. A
+  request cannot choose: a body naming `weights` is refused as an unknown field. A `bf16` server never fetches,
+  opens or checks that file. `int8` on a directory without it is refused at startup naming the file and the flag;
+  `--weights` on a text model, FLUX.2 klein or a speech model is refused by name, and `int8` with a `--backend`
+  other than `cpu` is refused before anything is fetched. Each response says which weights it used (`weights`,
+  [api.md](api.md#dflow_2b)).
 - Refused by name at startup, before anything is downloaded or loaded: a `--backend` other than `cpu`, a `--dtype`
   other than `f32`, `--denoiser-weights` and `INFERNO_HIDDEN_STATE_LAYERS` (FLUX.2 klein's), a draft model,
   `--max-batch` above `1`, `--speculate draft` and `--speculate ngram`, `--weight-budget`, `--admin`, and the sampling
@@ -190,7 +200,8 @@ What has run: tests at the desk on a tiny generated model: the endpoint's reques
 alias's path against a local stand-in for the Hub up to one image from the started server's worker, and `caldrix
 serve` on a directory up to its startup line. `caldrix serve dflow-2b` has been run on the real weights at the desk: two
 requests at 256×256 and four steps, answered with one image, byte for byte the one `caldrix run` wrote for the same
-request. No request has been sent to it at 512×512 or at 50 steps.
+request. The server's `--weights int8` has run in tests on a tiny generated model and a local stand-in for the Hub,
+not on the real 8-bit weights (`caldrix run --weights int8` has run on them once, at 256×256 and four steps: [run.md](run.md#generating-an-image-with-dflow_2b)). No request has been sent to it at 512×512 or at 50 steps.
 
 ## Speech
 
