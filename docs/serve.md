@@ -113,7 +113,7 @@ The sampling flags set the server's defaults for every request; a request's own 
 
 `caldrix serve smolvlm-256m --backend cpu` serves SmolVLM-256M, which takes image parts in a chat message
 ([api.md](api.md)); at startup stderr carries the line `vision: siglip 12×768, 64 tokens/tile, tower f32`. It runs on the
-`cpu`, `hip` and `metal` lanes, one request at a time, from its safetensors weights held resident; on `hip` a startup line
+`cpu`, `hip` (not on an RX 7900 XTX) and `metal` lanes, one request at a time, from its safetensors weights held resident; on `hip` a startup line
 says the default `--max-batch` is lowered from 8 to 1. On the `hip` lane `inferno serve` served it on one MI300X;
 `caldrix serve` itself has not been exercised there. On the `metal` lane `inferno serve` served it on one Apple M1 Max;
 `caldrix serve` itself has not been exercised there ([models.md](models.md#aliases)).

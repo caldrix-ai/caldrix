@@ -74,6 +74,16 @@ Every refusal caldrix prints, with its cause and its fix. Each quoted message is
 
 **Fix.** Install the ROCm runtime and hipBLASLt where the message says it looked, or set `ROCM_PATH`. Put `ld.lld` beside `caldrix`, on `PATH`, or point `INFERNO_LLD` at it; the release archive ships one. See [doctor.md](doctor.md#hip).
 
+Under WSL2 the card (an RX 7900 XTX) is read without HIP or hipBLASLt, and the messages differ:
+
+> `the kernel-mode library did not load: `
+
+> `the kernel-mode library lists no GPU`
+
+> `the kernel-mode library probe failed: `
+
+Installing ROCm's HIP runtime or hipBLASLt does not change these. If the reason says the host's kernel-mode library cannot create a queue, no AMD lane runs on that machine; some rented hosts are like this. Use `--backend cpu`.
+
 ### The CPU lane
 
 > `the CPU lane is built for Linux only`

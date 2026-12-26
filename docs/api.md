@@ -35,7 +35,7 @@ curl http://localhost:8425/v1/chat/completions \
   and `{"type": "image_url", "image_url": {"url": …, "detail": …}}`; text parts are joined with a newline
   before the template. A part of another type or a malformed one is a `400` naming it
   (`messages[i].content[j]`). Image parts are taken only by a model with a vision tower (`smolvlm-256m`, on
-  the `cpu`, `hip` and `metal` lanes, and in the browser on both tiers from caldrix.js 0.16.0, [serve.md](serve.md#a-vision-model)); on a text model an image part is a `400` at `messages[i].content[j]`, "this model takes
+  the `cpu`, `hip` (not on an RX 7900 XTX) and `metal` lanes, and in the browser on both tiers from caldrix.js 0.16.0, [serve.md](serve.md#a-vision-model)); on a text model an image part is a `400` at `messages[i].content[j]`, "this model takes
   text only". Typing `<image>` into a text part is a `400` naming `image placeholder count`.
 - An image URL must be `data:image/png;base64,…` or `data:image/jpeg;base64,…` (`image/jpg` is a spelling
   of it). The bytes must carry the signature of the type named. `image/gif` and remote URLs are refused;
@@ -196,7 +196,7 @@ guesses against the loaded model; greedy output is the same tokens plain decodin
   `--draft-tokens <1..=8>` fixes the draft length (absent: tuned live); `--ngram <min>:<max>` sets the
   lookup's suffix lengths (default `2:4`); `--speculation-memory <path>` keeps the tuner's state between runs.
 - An explicit mode is refused at start by name when the server is batched (`restart with --max-batch 1`), on a
-  backend that cannot verify a draft (`cpu`, `hip`, `metal` and `nvidia` can), or with `--weight-budget`; `auto` turns itself off with a note.
+  backend that cannot verify a draft (`cpu`, `hip` on an MI300X, `metal` and `nvidia` can), or with `--weight-budget`; `auto` turns itself off with a note.
 - Under `auto`, a draft that fails to load gives way to n-gram lookup with a note, and `--speculation-memory`
   is then neither read nor written, since it holds the draft's state.
 - A sampled request carrying a seed (its own `seed`, or the server's `--seed`) and a request decoded under a

@@ -153,7 +153,7 @@ caldrix run qwen3-0.6b
 
 ## Images
 
-A model that takes images (`smolvlm-256m`, on the `cpu`, `hip` and `metal` lanes; `caldrix doctor` prints `images on <lane>:`
+A model that takes images (`smolvlm-256m`, on the `cpu`, `hip` (not on an RX 7900 XTX) and `metal` lanes; `caldrix doctor` prints `images on <lane>:`
 for each lane, [doctor.md](doctor.md)) answers about a picture. `-i` attaches an image file to the first
 message, and it may be given up to 8 times; in the chat, `/image PATH` attaches one to the next message.
 On the `hip` lane its token gate ran through the engine and `inferno serve` on one MI300X; `caldrix run` itself
@@ -487,8 +487,8 @@ put a model with a named draft on an NVIDIA card).
   be fetched, whose tokenizer differs, or that fails to load is not replaced. None of this stops the run:
   stderr names the draft and why, and the run speculates with n-gram lookup (guesses taken from the text
   already in the conversation) instead.
-- Without `--draft-model`, `caldrix` chooses a draft by itself from the model index only on the AMD lane, which
-  can check a draft; on the `cpu` lane a draft is used only when you name it. On the `metal` lane, without
+- Without `--draft-model`, `caldrix` chooses a draft by itself from the model index only on the AMD lane with an
+  MI300X, which can check a draft (an RX 7900 XTX does not speculate); on the `cpu` lane a draft is used only when you name it. On the `metal` lane, without
   `--draft-model`, `caldrix` fetches no draft and speculates with n-gram lookup; `--speculate off` turns that off. `caldrix models drafts <repo>` lists the candidates the index knows ([models.md](models.md)).
 - A suggested draft that was turned off on this machine in an earlier run is not tried again for the same
   model. A draft you name with `--draft-model` is still tried, and stderr says it lost last time.
