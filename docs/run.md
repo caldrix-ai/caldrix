@@ -40,9 +40,14 @@ The model comes first; flags follow it.
 4. **A Hugging Face repo id**, `owner/name` or `owner/name@revision`. Without `@revision` it is `main`.
 5. **One GGUF file of a Hugging Face repo**, `owner/name[@revision]:<quant>` (`unsloth/Qwen3.5-0.8B-GGUF:Q6_K`)
    or `owner/name[@revision]:<file>.gguf` ([models.md](models.md#gguf-files-of-a-hugging-face-repo)).
-6. **An Ollama tag**, `ollama:<name>[:<tag>]` ([models.md](models.md#ollama-tags)).
+6. **A Cactus archive of a Hugging Face repo**, `owner/name[@revision]:cq<width>`
+   (`Cactus-Compute/gemma-4-E2B-it:cq2.54`) or `owner/name[@revision]:<file>.zip`, on the `cpu` lane
+   ([models.md](models.md#a-cactus-directory)).
+7. **An Ollama tag**, `ollama:<name>[:<tag>]` ([models.md](models.md#ollama-tags)).
 
 An alias, a repo id or a repo's GGUF file is downloaded into the Hugging Face cache the first time and read from there after.
+A Cactus archive is checked before its download, verified against the repo's listing and unpacked into the caldrix
+cache (its `cactus/` directory), its zip deleted, and read from there after.
 Anything else is refused before any download.
 
 ## One prompt
