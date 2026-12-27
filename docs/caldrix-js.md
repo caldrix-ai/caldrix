@@ -82,9 +82,9 @@ A plain Qwen2 or Qwen3 loads on both tiers from a quantized GGUF file, one whose
 by its repo id and `file`. A file with an unquantized weight matrix is refused (`architecture`) naming the first one, a file
 that states a sliding window is refused too (`validate`), and so is a checkpoint (a repo whose `config.json` names a plain Qwen2 or
 Qwen3), whose refusal says that such a model runs from a quantized GGUF file; each before any weight byte. In
-headless Chromium two tiny random-weight files, one of each family, gave their references' tokens on the wasm tier and
-on the WebGPU tier on a software adapter, a CPU; no real Qwen2 or Qwen3 GGUF file has run in a browser, and no GPU
-has run one there.
+headless Chromium two real `Q8_0` files, one of a Qwen2.5 Coder Instruct model and one of a Qwen3 model, each gave its reference's
+16 tokens and one chat turn on the wasm tier, once each. The WebGPU tier has run only two tiny random-weight files, one
+of each family, on a software adapter, a CPU; no GPU has run a plain Qwen2 or Qwen3 file there.
 
 A generation stops on the model's end-of-sequence ids: the tokenizer's, `config.json`'s `eos_token_id`, and, for a Hub repo whose listing has a `generation_config.json`, that file's `eos_token_id` too (a number or a list), on both tiers. The file is fetched once, with the tokenizer files; one that is not a JSON object adds nothing, and a repo without it loads as before. An alias and a GGUF file read none: a GGUF file's stop ids are its metadata's.
 
