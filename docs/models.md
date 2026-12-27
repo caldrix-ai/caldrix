@@ -29,7 +29,9 @@ compressed-tensors checkpoint at 4-bit symmetric integers, group 32, bf16 scales
 `lmstudio-community/gemma-4-12B-it-MLX-8bit`, `google/gemma-4-12B-it-qat-w4a16-ct`, `JANGQ-AI/Gemma-4-31B-it-JANG_4M` and `JANGQ-AI/Gemma-4-26B-A4B-it-JANG_4M` are the ones that have run, and E4B, 12B, 31B and 26B-A4B also from a GGUF file
 in the kinds of `unsloth/gemma-4-E4B-it-GGUF`'s `gemma-4-E4B-it-Q4_K_M.gguf`, `unsloth/gemma-4-12b-it-GGUF`'s
 `gemma-4-12b-it-Q4_K_M.gguf`, `unsloth/gemma-4-31B-it-GGUF`'s `gemma-4-31B-it-Q4_K_M.gguf` and
-`unsloth/gemma-4-26B-A4B-it-GGUF`'s `gemma-4-26B-A4B-it-UD-Q4_K_M.gguf`, kept in its GGUF blocks
+`unsloth/gemma-4-26B-A4B-it-GGUF`'s `gemma-4-26B-A4B-it-UD-Q4_K_M.gguf`, kept in its GGUF blocks, and 26B-A4B also
+from Cactus Compute's CQ archives of it (the `cq4` archive having run, unzipped and by its Hub reference), kept
+compressed as stored ([A Cactus directory](#a-cactus-directory))
 ([What the import refuses](#what-the-import-refuses)). Inkling 2 Mini (`Inkling2LoopForConditionalGeneration`, as
 text only) runs on the `cpu` lane alone, at the f32 plan, its expert stacks kept as stored, and so do its JANGH
 bundle, its routed experts at 2 and 3 bits, and its JANGHT bundle, its routed experts JANGT, JANGH and NVFP4 ([What the import refuses](#what-the-import-refuses)). GPT-2 (`GPT2LMHeadModel`) runs on the `cpu` and `metal` lanes and
@@ -384,14 +386,16 @@ caldrix run ./bitnet-2b-tq2_0.gguf --backend cpu -p "Hello"
 
 ## A Cactus directory
 
-Cactus Compute publishes Gemma 4 E2B on Hugging Face as zip archives of its own weight format: `cq4`, at 4 bits,
-and `cq2`, `cq2.54`, `cq3` and `cq3.26`, whose attention, MLP and per-layer projections are stored at 1, 2, 3 or 4
-bits each, one width throughout or a mix of them. Inferno reads every one of those widths, text only, on the `cpu`
-lane alone. Name an archive by its Hugging Face reference and `caldrix` checks it, downloads it and unpacks it
-itself:
+Cactus Compute publishes Gemma 4 E2B and Gemma 4 26B-A4B on Hugging Face as zip archives of its own weight format.
+E2B's are `cq4`, at 4 bits, and `cq2`, `cq2.54`, `cq3` and `cq3.26`, whose attention, MLP and per-layer projections
+are stored at 1, 2, 3 or 4 bits each, one width throughout or a mix of them. The 26B-A4B's are `cq2`, `cq3` and
+`cq4`, each at one width throughout, its 128 experts on every layer stored as one file per expert and projection.
+Inferno reads every one of those widths, text only, on the `cpu` lane alone. Name an archive by its Hugging Face
+reference and `caldrix` checks it, downloads it and unpacks it itself:
 
 ```sh
 caldrix run Cactus-Compute/gemma-4-E2B-it@b305fe22361c50a28b8705e0d13349e5a93999b9:cq2.54 --backend cpu -p "The capital of France is"
+caldrix run Cactus-Compute/gemma-4-26B-A4B-it@12fe2ba9754545736a56941da3698652484d7207:cq4 --backend cpu -p "The capital of France is"
 ```
 
 The reference is `owner/name[@revision]:cq<width>` (a width is `cq` and digits, with one `.` part or none:
@@ -403,9 +407,11 @@ archive's body is downloaded, `caldrix` reads the zip's directory and its `confi
 width from its stored size, the lane, the flags, the memory and the disk (the zip still to download plus what is
 unpacked from it, both figures named in a refusal). Then it downloads the zip, verifies its size and SHA-256 against
 the repository's listing, unpacks only the files the engine opens (for `cq2.54`, 607 of the archive's 2,040 entries,
-2,093,021,041 bytes; the image and audio towers are not unpacked) and deletes the zip. The archive is kept in
+2,093,021,041 bytes, its image and audio towers not unpacked; for the 26B-A4B's `cq4`, 12,094 files, 13,545,782,800
+bytes, its image tower and every other file the text model does not read not unpacked) and deletes the zip. The archive is kept in
 the `cactus` directory of the caldrix cache (`CALDRIX_CACHE_DIR`, else `$XDG_CACHE_HOME/caldrix`, else `~/.cache/caldrix`), a
-directory per archive named by its SHA-256; a later run reads it from there with no download, and `caldrix doctor`
+directory per archive named by its SHA-256, holding the archive's top directory (or, for a zip with none, as the
+26B-A4B's `cq2` and `cq3` are, a directory named after the zip's file without `.zip`); a later run reads it from there with no download, and `caldrix doctor`
 lists that directory and its size under `cactus archives`. With `CALDRIX_OFFLINE` or `HF_HUB_OFFLINE` set, no
 request is made: an archive already in the cache runs from it, and any other is refused naming the variable. A
 refusal by a tensor's form (below) comes only after the download and unpack, which keep the verified zip and no
@@ -413,7 +419,10 @@ directory. The reference is refused by name as a `--draft-model` and in the brow
 
 `caldrix models info Cactus-Compute/gemma-4-E2B-it` prints a line per archive: what to type after the `:`, the
 file, its bytes, its projections' widths and `passes the check before a download (cpu lane)` or the refusal. That
-line says what the archive holds, not that it has run.
+line says what the archive holds, not that it has run. It prints those lines when it describes the repository from
+the Hub, or from a model index whose record of the repository was made by a build that reads its archives; from a
+record made before then (for `Cactus-Compute/gemma-4-26B-A4B-it`, one older than the build that reads its expert
+archives), `models info` shows `weights: none listed` and no archive line for it.
 
 What has run by reference: the `cq2.54` archive, on one `x86-64-v3` CPU at the desk, from an empty cache: `caldrix
 run` with the command above (at a context of 512, 16 tokens at most, `--json`) downloaded the 2,407,501,312-byte zip,
@@ -421,6 +430,12 @@ verified it, kept the 607 files and deleted the zip, and gave the same 8 tokens,
 as the in-process turn of the directory record below; a second run read the cache, downloaded nothing and gave the
 same 8. The `cq4` archive and the two uncalibrated 4-bit ones passed the check before the download and were not
 downloaded or run by reference.
+
+The 26B-A4B's `cq4` archive has run by reference too, on the same desk, from an empty cache: `caldrix run` with the
+second command above (at a context of 512, 8 tokens at most, `--json`) downloaded the 16,069,489,484-byte zip,
+verified it, kept the 12,094 files and deleted the zip, and gave the 8 greedy tokens of the reference run below; a
+second run read the cache, downloaded nothing and gave the same 8. Its `cq2` and `cq3` archives passed the check
+before the download and were not downloaded or run.
 
 An archive can also be unzipped by hand. These two archives of `Cactus-Compute/gemma-4-E2B-it` at revision
 `b305fe22361c50a28b8705e0d13349e5a93999b9` have run as directories:
@@ -453,14 +468,28 @@ and audio files are not read, and a request carrying an image or audio is refuse
 reads is checked before it is used (its header, its tables and its entry in `weights_manifest.json`), and a
 tensor in any other class or form is refused by name, naming the file and the field, before any weight is used.
 
-What ran is a desk reading and not a hardware run: on each of those two directories the engine gave the 16 greedy
+The 26B-A4B's `cq4` archive (`Cactus-Compute/gemma-4-26B-A4B-it` at revision
+`12fe2ba9754545736a56941da3698652484d7207`, `gemma-4-26b-a4b-it-cq4.zip`, 16,069,489,484 bytes, SHA-256
+`bf82e89af95a2eb8f46c92b1d6ef0c697330cec3d085e03fac0ea5362d04f1b9`) unpacks to `gemma-4-26b-a4b-it-cq4`; its `cq2` and
+`cq3` archives have no top directory and unpack into the directory you name. Its 128 experts (top 8) on every layer
+are read as stacks of the expert files, every member of a stack at the same rows, stored width, bits, group and
+flags (a file that differs is refused by name), held resident as stored; a stack is put together from its files when
+the model is loaded, and read from them again if a server rebuilds its session, so the files must stay in place while
+the model is served.
+
+What ran is a desk reading and not a hardware run: on each of E2B's two directories the engine gave the 16 greedy
 tokens of a reference run a layer at a time at f32 over the directory's tensors, decoded by a separate decoder
 that was itself checked against Google's original weights; Inferno's legacy reference over the engine's own
 decode gave the same 16; and the product's open and one chat turn, run in process rather than by the `caldrix`
-binary, gave its first 8 and stopped at its 9th, the end-of-turn token. `caldrix run` and `caldrix serve` have
-not been run on either unzipped directory as commands (`caldrix run` has on `cq2.54` by reference, above). The `cq2`,
-`cq3` and `cq3.26` archives are admitted by what their headers hold, under the same rules, and none of them has been
-run. No error bound and no speed are claimed, and
+binary, gave its first 8 and stopped at its 9th, the end-of-turn token. On the 26B-A4B's `cq4` directory the engine
+gave the 8 greedy tokens of a reference run a layer at a time at f32 over the directory's tensors decoded by that
+separate decoder, a sample of which was checked against Google's original weights, with every expert selection equal
+to the reference's; no legacy-reference run was made of it (the legacy reference does not read a Gemma 4 expert
+block). `caldrix run` and `caldrix serve` have not been run on an unzipped directory as commands (`caldrix run` has
+on E2B's `cq2.54` and the 26B-A4B's `cq4` by reference, above), and `caldrix serve` has not been run on any of these
+archives. E2B's `cq2`, `cq3` and `cq3.26` archives are admitted by what their headers hold, under the same rules, and
+none of them has been run; the 26B-A4B's `cq2` and `cq3` are admitted by the check before a download and have not
+been run. No error bound and no speed are claimed, and
 nothing is claimed about how the lower-width archives' answers compare with the original model's.
 
 A projection stored below 4 bits in any form but the four-row one, and either embedding table stored below 4 bits,
@@ -469,7 +498,8 @@ whose precision differs from its file's header. Cactus Compute's other 4-bit arc
 devices) are read by the same rules and load only if every tensor passes them; both pass the check before a
 download (their projections' sizes give 4 bits), and neither has been downloaded, opened or run. A
 tensor file in Cactus's older weight format is refused by name. Every other lane (the browser's two tiers
-included), at every width, any other Gemma 4 size, `--dtype bf16` and `--weight-budget` are refused by name.
+included), at every width, any Gemma 4 size but E2B and 26B-A4B, `--dtype bf16` and `--weight-budget` are refused by
+name.
 
 ## caldrix models
 

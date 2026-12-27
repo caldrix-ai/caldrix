@@ -41,7 +41,8 @@ The model comes first; flags follow it.
 5. **One GGUF file of a Hugging Face repo**, `owner/name[@revision]:<quant>` (`unsloth/Qwen3.5-0.8B-GGUF:Q6_K`)
    or `owner/name[@revision]:<file>.gguf` ([models.md](models.md#gguf-files-of-a-hugging-face-repo)).
 6. **A Cactus archive of a Hugging Face repo**, `owner/name[@revision]:cq<width>`
-   (`Cactus-Compute/gemma-4-E2B-it:cq2.54`) or `owner/name[@revision]:<file>.zip`, on the `cpu` lane
+   (`Cactus-Compute/gemma-4-E2B-it:cq2.54`, `Cactus-Compute/gemma-4-26B-A4B-it:cq4`) or
+   `owner/name[@revision]:<file>.zip`, Gemma 4 E2B or 26B-A4B, on the `cpu` lane
    ([models.md](models.md#a-cactus-directory)).
 7. **An Ollama tag**, `ollama:<name>[:<tag>]` ([models.md](models.md#ollama-tags)).
 
