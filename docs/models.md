@@ -45,8 +45,8 @@ the real file's kinds one real GPU has run and on an adapter the browser does no
 WebGPU tier ([What the import refuses](#what-the-import-refuses)).
 In the browser a plain Qwen2 or Qwen3 runs on both tiers from a quantized GGUF file alone, one whose weight matrices
 are all quantized; from a checkpoint it is refused with that advice. Two real files, Qwen2.5-Coder-0.5B-Instruct's
-and Qwen3-0.6B's `Q8_0`, have run there on the wasm tier in a headless browser, once each; the WebGPU tier has run
-only tiny random-weight files, on a software adapter, and no GPU has run a plain Qwen2 or Qwen3 file there.
+and Qwen3-0.6B's `Q8_0`, have run there on the wasm tier in a headless browser, once each, and on the WebGPU tier
+on one GPU, an Apple M1 Max's, once each; no other GPU has run a plain Qwen2 or Qwen3 file there.
 OPT (`OPTForCausalLM`) runs on the `cpu` and `metal` lanes and in the browser on both tiers (WebGPU on software adapters and on one Apple M1 Max's adapter),
 at the f32 plan and for completion only, from its torch pickle weights ([Torch pickle weights](#torch-pickle-weights),
 [What the import refuses](#what-the-import-refuses)).
