@@ -196,7 +196,10 @@ guesses against the loaded model; greedy output is the same tokens plain decodin
   `--draft-tokens <1..=8>` fixes the draft length (absent: tuned live); `--ngram <min>:<max>` sets the
   lookup's suffix lengths (default `2:4`); `--speculation-memory <path>` keeps the tuner's state between runs.
 - An explicit mode is refused at start by name when the server is batched (`restart with --max-batch 1`), on a
-  backend that cannot verify a draft (`cpu`, `hip` on an MI300X, `metal` and `nvidia` can), or with `--weight-budget`; `auto` turns itself off with a note.
+  backend that cannot verify a draft (`cpu`, `hip`, `metal` and `nvidia` can), or with `--weight-budget`; `auto` turns itself off with a note.
+- With `hip` on an RX 7900 XTX the explicit modes are accepted only for a dense Llama-family or Qwen3 model: any other,
+  one whose weights stay quantized among them, is refused before it loads. This is built and has not yet run on a card,
+  and `auto` always turns itself off there.
 - Under `auto`, a draft that fails to load gives way to n-gram lookup with a note, and `--speculation-memory`
   is then neither read nor written, since it holds the draft's state.
 - A sampled request carrying a seed (its own `seed`, or the server's `--seed`) and a request decoded under a

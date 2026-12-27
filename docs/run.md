@@ -476,7 +476,8 @@ lane at bf16 the check runs a different order of arithmetic from plain decoding,
 top two choices lie within rounding of each other the reply can take the other one from that point on. It works
 on a lane that can check a draft: `caldrix doctor` prints `speculation=yes` or `speculation=no` on each lane line
 ([doctor.md](doctor.md)), and today every lane says `yes` (on `nvidia` by the explicit `--backend nvidia`: `auto` does not
-put a model with a named draft on an NVIDIA card).
+put a model with a named draft on an NVIDIA card) but `hip` with an RX 7900 XTX, where only your own flags turn
+speculation on (below).
 
 - Before any download, a draft the model index describes must pass the architecture gate and, when the index
   also holds the main model, fit beside it: in memory with both models resident, and on disk, where the draft's
@@ -489,14 +490,21 @@ put a model with a named draft on an NVIDIA card).
   stderr names the draft and why, and the run speculates with n-gram lookup (guesses taken from the text
   already in the conversation) instead.
 - Without `--draft-model`, `caldrix` chooses a draft by itself from the model index only on the AMD lane with an
-  MI300X, which can check a draft (an RX 7900 XTX does not speculate); on the `cpu` lane a draft is used only when you name it. On the `metal` lane, without
+  MI300X, which can check a draft (on an RX 7900 XTX it chooses none); on the `cpu` lane a draft is used only when you name it. On the `metal` lane, without
   `--draft-model`, `caldrix` fetches no draft and speculates with n-gram lookup; `--speculate off` turns that off. `caldrix models drafts <repo>` lists the candidates the index knows ([models.md](models.md)).
+- On an RX 7900 XTX speculation is off unless you ask for it: `--backend hip` (`--backend auto` does not choose this
+  card) with `--speculate draft --draft DIR`, a draft model's directory, or with `--speculate ngram`, and
+  `--max-batch 1` in both cases; without `--max-batch 1` it is refused at start. For example:
+  `caldrix run qwen3-0.6b --backend hip --speculate ngram --max-batch 1`. The main model must be a dense Llama-family or Qwen3 model: one whose weights stay quantized is refused before it
+  loads. This is built and has not yet run on a card. `--speculate auto` turns itself off there, and a
+  `--draft-model` you name is not used, with stderr naming the flags to pass instead.
 - A suggested draft that was turned off on this machine in an earlier run is not tried again for the same
   model. A draft you name with `--draft-model` is still tried, and stderr says it lost last time.
 - A model that takes images never takes a draft step: `caldrix` fetches no draft for it, and a `--draft-model` you
   name is not used, with stderr saying why.
-- Speculation runs one request at a time, so `--max-batch` other than `1` leaves it off; `--weight-budget`
-  does too. Pool members do not speculate, and an Ollama model is not a draft.
+- Speculation runs one request at a time and over weights held resident. With `--max-batch` other than `1`, or with
+  `--weight-budget`, the speculation `caldrix` chooses by itself and `--speculate auto` stay off, and an explicit
+  `--speculate draft` or `--speculate ngram` is refused at start, on every lane. Pool members do not speculate, and an Ollama model is not a draft.
 
 Nothing here claims a speed-up: no speed has been measured.
 

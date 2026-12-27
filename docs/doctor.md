@@ -85,7 +85,8 @@ no kernel was launched; `caldrix run` is what shows a lane works
   not mean `auto` takes it.
 - **`speculation=yes` or `speculation=no`** ends each lane line: whether the lane can check a draft model's
   guesses, so `--draft-model` can speculate there ([run.md](run.md#speculative-decoding)). It reports what the
-  build supports, not a measurement; today every lane says `yes`.
+  build supports, not a measurement; today every lane says `yes` but `hip` with an RX 7900 XTX, where
+  `caldrix` speculates only when the flags ask for it ([`hip`](#hip)).
 - **The `index`, `ollama cache` and `dense snapshots` blocks** say what `caldrix` found in its caches on
   disk; `doctor` reads them and makes no request. `caldrix` no longer writes dense snapshots: an adapter
   is folded and a quantized checkpoint kept compressed or expanded in memory at load. Snapshots an earlier version wrote are listed,
@@ -209,7 +210,10 @@ usable, `auto`'s refusal says on its `nvidia` line why it did not use a GPU
   load`, `the kernel-mode library lists no GPU` or `the kernel-mode library probe failed` with the reason,
   which includes a machine that cannot create a queue: no AMD lane runs there. A `gfx1100` on native
   Linux is refused by name. A usable line says `inferno's own runtime`, `chosen by --backend hip alone`
-  (`--backend auto` does not choose this card) and `speculation is not available on this runtime`.
+  (`--backend auto` does not choose this card) and
+  `speculation runs there only when --speculate draft or --speculate ngram is given with --max-batch 1`;
+  the line still ends `speculation=no`. Speculation on this card is built and has not yet run on one, and
+  `--speculate auto` turns itself off there ([run.md](run.md#speculative-decoding)).
   A quantized safetensors checkpoint is expanded to dense weights when it loads, where the format is
   one inferno expands; this has run on no `gfx1100` card.
 - `ld.lld`: the `INFERNO_LLD` variable, else the `ld.lld` installed beside `caldrix`, else one on `PATH`.
