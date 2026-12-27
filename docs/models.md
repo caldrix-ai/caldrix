@@ -41,6 +41,9 @@ quantized tensor or its quantized tensors all Q6_K or all Q8_0 and every other t
 and a quantized one with no long rope factors and every column rotated in the browser on the wasm tier and, in
 the real file's kinds one real GPU has run and on an adapter the browser does not report as a software one, the
 WebGPU tier ([What the import refuses](#what-the-import-refuses)).
+In the browser a plain Qwen2 or Qwen3 runs on both tiers from a quantized GGUF file alone, one whose weight matrices
+are all quantized; from a checkpoint it is refused with that advice. Only tiny random-weight files have run there, the
+WebGPU tier on a software adapter: no real Qwen2 or Qwen3 file has.
 OPT (`OPTForCausalLM`) runs on the `cpu` and `metal` lanes and in the browser on both tiers (WebGPU on software adapters and on one Apple M1 Max's adapter),
 at the f32 plan and for completion only, from its torch pickle weights ([Torch pickle weights](#torch-pickle-weights),
 [What the import refuses](#what-the-import-refuses)).

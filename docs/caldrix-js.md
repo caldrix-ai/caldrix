@@ -67,8 +67,9 @@ both tiers in two forms: a Qwen3 under the `uniform` selection from start point 
 the `2-norm` selection when its weights are one of the two conversions this build carries a frequency selection
 for (recognised by a fingerprint of the weights, never by name; one of the two selections is inferred, not
 confirmed by the conversion's authors). The block alone admits it at the precheck; any other block is refused
-there by name before a weight is fetched, a Qwen2 or Qwen3 without the block is refused as an unsupported
-architecture, and weights of a carried shape whose fingerprint is not a carried conversion's are refused as not
+there by name before a weight is fetched, a Qwen2 or Qwen3 checkpoint without the block is refused as an unsupported
+architecture (a plain one runs from a quantized GGUF file, below), and weights of a carried shape
+whose fingerprint is not a carried conversion's are refused as not
 loadable once the weight file is in, before anything runs. Such a model is read whole on the wasm tier and
 streamed into the device's buffers on the WebGPU tier, each row the converted attention assembles built as its
 source arrives and the fingerprint taken from the stream, checked at its end. In headless Chromium a tiny
@@ -76,6 +77,14 @@ random-weight `uniform` model gave its reference's tokens on the wasm tier and o
 adapter, a CPU, and the three published conversions gave the CPU lane's tokens on the wasm tier and, at f32
 storage, on the WebGPU tier on that software adapter, the two `2-norm` ones admitted by their fingerprint; no GPU
 has run one.
+
+A plain Qwen2 or Qwen3 loads on both tiers from a quantized GGUF file, one whose weight matrices are all quantized,
+by its repo id and `file`. A file with an unquantized weight matrix is refused (`architecture`) naming the first one, a file
+that states a sliding window is refused too (`validate`), and so is a checkpoint (a repo whose `config.json` names a plain Qwen2 or
+Qwen3), whose refusal says that such a model runs from a quantized GGUF file; each before any weight byte. In
+headless Chromium two tiny random-weight files, one of each family, gave their references' tokens on the wasm tier and
+on the WebGPU tier on a software adapter, a CPU; no real Qwen2 or Qwen3 GGUF file has run in a browser, and no GPU
+has run one there.
 
 A generation stops on the model's end-of-sequence ids: the tokenizer's, `config.json`'s `eos_token_id`, and, for a Hub repo whose listing has a `generation_config.json`, that file's `eos_token_id` too (a number or a list), on both tiers. The file is fetched once, with the tokenizer files; one that is not a JSON object adds nothing, and a repo without it loads as before. An alias and a GGUF file read none: a GGUF file's stop ids are its metadata's.
 
@@ -711,7 +720,8 @@ else if (r.kind !== "fetch") console.log(`a load would be refused: ${r.message}`
 `Caldrix.fit` says whether a GGUF file would load in this tab, on which tier and at what context,
 from the facts recorded for it (`QuantFacts`: the file's name, size and digest, its architecture and
 dimensions, the element count per tensor type, the base model (`base_model`), `general.file_type`, and the tensor table, each
-tensor's name, type and dims), and it fetches nothing: no Hub listing, no range and no file. It takes
+tensor's name, type and dims; for a Qwen2 or Qwen3 file also `window`, its header's sliding window or `null` when the
+header has none: a record of one without the key is refused as `validate`), and it fetches nothing: no Hub listing, no range and no file. It takes
 `check`'s tier and context options and `assets`, runs the same option checks, probe and tier choice,
 and in its worker the same precheck a load of the file runs, with the file's header replaced by the
 facts; on the WebGPU tier it opens the device and destroys it again, and under `backend: "auto"` a
