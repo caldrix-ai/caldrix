@@ -209,8 +209,10 @@ usable, `auto`'s refusal says on its `nvidia` line why it did not use a GPU
   load`, `the kernel-mode library lists no GPU` or `the kernel-mode library probe failed` with the reason,
   which includes a machine that cannot create a queue: no AMD lane runs there. A `gfx1100` on native
   Linux is refused by name. A usable line says `inferno's own runtime`, `chosen by --backend hip alone`
-  (`--backend auto` does not choose this card) and `quantized weights and speculation are not available
-  on this runtime`.
+  (`--backend auto` does not choose this card) and `quantized GGUF files, quantized Ollama tags and
+  speculation are not available on this runtime`. A quantized safetensors checkpoint
+  is expanded to dense weights when it loads, where the format is one inferno expands; this has run on no
+  `gfx1100` card.
 - `ld.lld`: the `INFERNO_LLD` variable, else the `ld.lld` installed beside `caldrix`, else one on `PATH`.
 - When usable, the line names the GPU architecture, its compute units and VRAM, the hipBLASLt files
   (on `gfx942`) and where `ld.lld` is.
