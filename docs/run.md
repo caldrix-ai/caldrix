@@ -101,9 +101,9 @@ On a Linux x86-64 machine this printed, on stdout, an empty line (the answer had
   `caldrix` runs no tool: the caller does, and what it does with the result is its own.
 - With `--json`, the line gains `tool_calls` and `tool_call_errors`, and `finish` is `tool_calls` when the
   model stopped by itself after calling a tool.
-- The answer is held to the tools (the tool constraint): once the model opens a call, each token is picked
-  only among those that keep it a call to a tool in the list, with arguments that match that tool's
-  `parameters`. The text around calls is free, and a call cut by `--max-tokens` or longer than 64 KiB is
+- On a model that writes its calls as JSON the answer is held to the tools (the tool constraint): once the
+  model opens a call, each token is picked only among those that keep it a call to a tool in the
+  list, with arguments that match that tool's `parameters`. The text around calls is free, and a call cut by `--max-tokens` or longer than 64 KiB is
   not held. The constraint reads a subset of JSON Schema: a tool whose `parameters` it cannot read is
   refused (`--tools: tool "r" cannot be held to its parameters: unsupported schema keyword "$ref";
   --tool-constraint off runs it unconstrained`); `parameters` absent or `{}` is any object.
@@ -117,10 +117,20 @@ On a Linux x86-64 machine this printed, on stdout, an empty line (the answer had
   there). A call cut off by `--max-tokens` stays in the text too, with no line on stderr.
 - A tool in the file is `{"name", "description", "parameters"}` (only the name is required), or that object
   wrapped as `{"type": "function", "function": {…}}`.
-- Two forms of call are read: one JSON object with a `name` and its arguments, between the model's call
-  tags (Qwen and Hermes templates) or bare. A model whose template takes no tools is refused
+- Three forms of call are read: one JSON object with a `name` and its arguments, between the model's call
+  tags (Qwen and Hermes templates) or bare, and a function block between the tags
+  (`<function=NAME><parameter=KEY>VALUE</parameter></function>`), each value read by the type the tool's
+  `parameters` declare. A function block was read from one answer each of a Qwen3.5 0.8B Q6_K file and an
+  NVIDIA-Nemotron-3-Nano-4B Q4_K_M file on the `cpu` lane; none has been read from another model's real answer.
+  A model whose template takes no tools is refused
   (`this model's chat template has no tool support`), as is one whose calls take another form
   (`this model's tool call format is not supported yet`).
+- The constraint does not read function blocks: a model that writes them runs unheld when `--tool-constraint`
+  is not given, so check the arguments before use. `--tool-constraint on` is refused (`--tools: this model
+  writes its calls as function blocks, which the tool constraint does not read; leave --tool-constraint unset or
+  off to run it unconstrained`), and so are `--tool-choice required` and a tool's name (`--tools: this model
+  writes its calls as function blocks, which the tool constraint does not read; a call cannot be forced on it, so
+  use --tool-choice auto`).
 - `--tool-choice none` sends the tools, reads no call and holds the answer to nothing; `auto` is the
   default. `required` makes the answer start inside a call to one of the tools; any other value names a
   tool, and the answer starts inside a call to it and may call only it (`--tool-choice names "N", which is
@@ -456,7 +466,7 @@ file rounded those weights to F16. No sound quality or speed is claimed.
 | `-i IMAGE`, `--image IMAGE` | attach a PNG or JPEG file to the first message; repeatable, up to 8 ([Images](#images)) | none |
 | `--tools @FILE` | with `-p`: the tools the model may call, a JSON array in `FILE` ([Tools](#tools)) | none |
 | `--tool-choice auto\|none\|required\|NAME` | with `--tools`: `none` reads no call from the answer; `required` or a tool's name forces a call | `auto` |
-| `--tool-constraint on\|off` | with `--tools`: hold the answer to the tools ([Tools](#tools)) | `on` |
+| `--tool-constraint on\|off` | with `--tools`: hold the answer to the tools ([Tools](#tools)) | `on`; not held where the model writes function blocks |
 | `--max-tokens N` | stop after `N` new tokens (a positive integer) | until the end-of-sequence token or a full context; from v0.1.2, 256 tokens for a model without a chat template |
 | `--ctx N` | the compiled context length, in tokens | `2048` |
 | `--backend auto\|hip\|metal\|nvidia\|cpu` | the lane: AMD GPU, Apple GPU, NVIDIA GPU or CPU | `auto`: the first usable of `metal`, `hip`, `cpu`; ahead of `hip` and `cpu`, an NVIDIA GPU for a dense Llama, Qwen3 or Qwen2 model in a local directory that fits its free memory ([doctor.md](doctor.md#nvidia)) |

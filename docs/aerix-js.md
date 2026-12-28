@@ -7,6 +7,7 @@ for one turn at a time, runs the tools the turn calls, and feeds the results bac
 answers with a final or a limit is reached.
 
 `@caldrix-ai/caldrix` is a peer dependency (`^0.41.0 || ^0.42.0 || ^0.43.0`, from the first caldrix.js whose constraint reads `minItems`, which the turn schema uses).
+The newest part of that range comes with the next release of aerix.js, which is not yet published.
 
 ## Install and quick start
 

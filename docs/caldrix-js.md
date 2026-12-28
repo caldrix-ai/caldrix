@@ -7,7 +7,8 @@ it, and the typed API around them. The `caldrix` binary the rest of these docs d
 To run an agent with tools on the engine, see [aerix.js](aerix-js.md).
 
 This page states only what the browser-gate record (kept in the private Caldrix repository) holds, what
-the package's own tests run in CI, and what the source does.
+the package's own tests run in CI, what the source does, and one CPU run of the `caldrix` command, for tool
+calls only.
 
 ## Install and quick start
 
@@ -117,7 +118,7 @@ type Tool = { name: string; description?: string; parameters?: Record<string, un
 
 type ToolCall = { id: string; name: string; arguments: Record<string, unknown> };
 
-type ToolSupport = { supported: boolean; format?: "tagged-json" | "bare-json"; reason?: string };
+type ToolSupport = { supported: boolean; format?: "tagged-json" | "bare-json" | "tagged-function"; constrained?: boolean; reason?: string };
 
 interface Delta {
   text: string;
@@ -170,14 +171,18 @@ itself.
 Nothing in the package runs a tool. To continue, send the assistant message with its `toolCalls` and a `tool`
 message per call with its `toolCallId` and the result as `content`. A block that looked like a call and was not
 one stays in the text and is named in `toolCallErrors`. `engine.toolSupport()` says whether the loaded model's
-template takes tools and in which of the two call formats the package reads (`tagged-json`, `bare-json`), or
-why not; a chat with tools on a model it does not support is refused with that reason. `toolChoice: "none"`
+template takes tools and in which of the three call formats the package reads, or why not: `tagged-json` (a
+JSON object between the template's marks), `bare-json` (the object alone) or `tagged-function` (a block
+`<function=NAME><parameter=KEY>VALUE</parameter></function>` between the marks, each value read by the type the
+tool's `parameters` declare). `constrained` says whether a chat that leaves `toolConstraint` unset is held to
+the format; a chat with tools on a model it does not support is refused with that reason. `toolChoice: "none"`
 writes the tools into the prompt and takes no call out of the answer. `tools` together with `constraint` is
 refused.
 
-The answer is held to the tools by default (the tool constraint): once the model opens a call, each token is
-picked only among those that keep it a call to a tool in `tools`, with arguments that match that tool's
-`parameters`; the text around calls is free, and a call cut by `maxTokens` or longer than 64 KiB is not held.
+On a model that writes its calls as JSON the answer is held to the tools by default (the tool constraint):
+once the model opens a call, each token is picked only among those that keep it a call to a tool in `tools`, with
+arguments that match that tool's `parameters`; the text around calls is free, and a call cut by `maxTokens` or
+longer than 64 KiB is not held.
 `toolChoice: "required"` makes the answer start inside a call to one of the tools, and `{ name }` inside a call
 to that tool, which is then the only one it may call. The constraint reads a subset of JSON Schema: a tool whose
 `parameters` it cannot read is refused (`tools: tool "r" cannot be held to its parameters: unsupported schema
@@ -186,6 +191,17 @@ keyword "$ref"; toolConstraint: false runs it unconstrained`); `parameters` abse
 before acting on it then), and refuses `"required"` and `{ name }` (`toolChoice "required" needs the tool
 constraint`). The first constrained chat after a model loads reads its vocabulary once, which adds to that
 chat's time.
+
+`tagged-function` and `constrained` are from caldrix.js 0.43.0, which is not yet published. A published version
+refuses tools by name on a model that writes function blocks.
+
+The constraint does not read `tagged-function`. On such a model `constrained` is `false`, and a chat that leaves
+`toolConstraint` unset runs unheld, as with `false`. `toolConstraint: true` is refused (`tools: this model writes
+its calls as function blocks, which the tool constraint does not read; leave toolConstraint unset or false to run
+it unconstrained`), and so are `"required"` and `{ name }` (`tools: this model writes its calls as function
+blocks, which the tool constraint does not read; a call cannot be forced on it, so use toolChoice: "auto"`).
+No browser has run a real model's function call; the `caldrix` command has, on the `cpu` lane
+([caldrix run](run.md#tools)).
 
 ### Errors
 

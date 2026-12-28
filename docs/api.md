@@ -108,7 +108,8 @@ One run of `caldrix serve Qwen/Qwen2.5-0.5B-Instruct --backend cpu` answered (as
 
 - `tools` is an array of up to 64 functions, `{"type": "function", "function": {"name", "description",
   "parameters"}}`; each tool's keys reach the template in the order they were sent. `strict` may be absent,
-  `null`, `false` or `true` (the answer is held to the tools anyway, see below); `strict: true` with
+  `null`, `false` or `true`: it asks for what `tool_constraint` does by default on a model that writes its calls
+  as JSON (see below), and is refused on one that writes function blocks. `strict: true` with
   `"tool_constraint": false` is a `400` (`tools[0].function.strict: true cannot be used with
   "tool_constraint": false`). A bad list is a `400` at `tools` naming the place, for example
   `tools[1].name: "a" is declared twice`.
@@ -122,9 +123,10 @@ One run of `caldrix serve Qwen/Qwen2.5-0.5B-Instruct --backend cpu` answered (as
   call to that tool, and the rest of the answer may call only it (a name that is not a declared tool is a
   `400`: `tool_choice names "N", which is not a declared tool`). Any `tool_choice` but `"none"` without
   tools is a `400` (`tool_choice needs tools`).
-- `tool_constraint`: absent, `null` or `true` holds the answer to the tools (the tool constraint, below);
-  `false` reads the answer for calls without holding it to anything, and then `"required"` and a named
-  function are a `400` (`tool_choice "required" needs the tool constraint`, `tool_choice naming a tool needs
+- `tool_constraint`: `true` holds the answer to the tools (the tool constraint, below), and so does leaving it
+  absent or `null` on a model that writes its calls as JSON; a model that writes them as function blocks is not
+  held then, and refuses `true`. `false` reads the answer for calls without holding it to anything, and then
+  `"required"` and a named function are a `400` (`tool_choice "required" needs the tool constraint`, `tool_choice naming a tool needs
   the tool constraint`). It must be a boolean, and needs tools (`tool_constraint needs tools`).
 - `parallel_tool_calls` may be absent, `null` or `true`; an answer may hold several calls.
 - A conversation's later turns send the earlier calls back: an assistant message with `tool_calls` (each
@@ -146,8 +148,8 @@ for example `tool call 1 was left as text: "rm_rf" is not a declared tool`; the 
 when it names something. 
 
 **The tool constraint.** With tools and `tool_choice` `"auto"`, `"required"` or a named function, each
-generated token is picked only among those that keep the answer readable: a call, once its opening is
-written, is a JSON object naming a declared tool with arguments that match that tool's `parameters`,
+generated token on a model that writes its calls as JSON is picked only among those that keep the answer
+readable: a call, once its opening is written, is a JSON object naming a declared tool with arguments that match that tool's `parameters`,
 followed by the closing; the text around calls is free. The constraint reads a subset of JSON Schema; a
 tool whose `parameters` falls outside it is a `400` at `tools`, for example `tools: tool "r" cannot be held
 to its parameters: unsupported schema keyword "$ref"; "tool_constraint": false runs it unconstrained`.
@@ -157,6 +159,21 @@ as text. The constraint runs on the single-stream engine: a server started with 
 `400` at `tools` (`tools: the tool constraint runs on the single-stream engine and this server is batched;
 send "tool_constraint": false, or serve with --max-batch 1`). The first constrained request after a model
 loads also reads its vocabulary once, which adds to that request's time.
+
+**Function blocks.** Some models write a call as
+`<tool_call><function=NAME><parameter=KEY>VALUE</parameter></function></tool_call>`. The server reads it, each
+value by the type the tool's `parameters` declare (a value that is not of that type leaves the block in
+`content`, named in `tool_call_errors`), and answers the same `tool_calls`. The constraint does not read this
+form, so such a model always runs unheld: check a call's arguments before acting on it. A request that needs the
+constraint is a `400`: for `"tool_constraint": true`, `tools: this model writes its calls as function blocks, which
+the tool constraint does not read; leave "tool_constraint" unset or false to run it unconstrained`; for
+`"required"` or a named function, `tools: this model writes its calls as function blocks, which the tool
+constraint does not read; a call cannot be forced on it, so use "tool_choice": "auto"`; for `strict: true`,
+`tools[0].function.strict: this model writes its calls as function blocks, which the tool constraint does not
+read; drop strict`. One request each to `caldrix serve` on the `cpu` lane, over a Qwen3.5 0.8B Q6_K file and an
+NVIDIA-Nemotron-3-Nano-4B Q4_K_M file with one tool, came back with the call in `tool_calls` (the
+Nemotron answer's `content` held its reasoning and a bare `</think>` before the call); that is not a rate of
+correct calls, and no other model's function block has been read from a real answer.
 
 Streaming, text arrives in content deltas as without tools; each call arrives whole in one chunk,
 `{"delta": {"tool_calls": [{"index": 0, "id", "type": "function", "function": {"name", "arguments"}}]}}`,
