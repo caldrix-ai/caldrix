@@ -508,10 +508,9 @@ speculation on (below).
   `--draft-model`, `caldrix` fetches no draft and speculates with n-gram lookup; `--speculate off` turns that off. `caldrix models drafts <repo>` lists the candidates the index knows ([models.md](models.md)).
 - On an RX 7900 XTX speculation is off unless you ask for it: `--backend hip` (`--backend auto` does not choose this
   card) with `--speculate draft --draft DIR`, a draft model's directory, or with `--speculate ngram`, and
-  `--max-batch 1` and `--dtype f32` in both cases; without either it is refused at start. For example:
-  `caldrix run qwen3-0.6b --backend hip --speculate ngram --max-batch 1 --dtype f32`. The main model must be a dense Llama-family or Qwen3 model: one whose weights stay quantized is refused before it
-  loads. `--dtype f32` is required because Inferno's test of speculation on this card passed at f32 and, at the default
-  bf16, gave a reply that differed from plain decoding at one token. `--speculate auto` turns itself off there, and a
+  `--max-batch 1` in both cases; without `--max-batch 1` it is refused at start. For example:
+  `caldrix run qwen3-0.6b --backend hip --speculate ngram --max-batch 1`. The main model must be a dense Llama-family or Qwen3 model: one whose weights stay quantized is refused before it
+  loads. Inferno's test of this passed on one card, once, for Qwen3-0.6B, at f32 and at the default bf16; `caldrix` itself has not run it on a card. `--speculate auto` turns itself off there, and a
   `--draft-model` you name is not used, with stderr naming the flags to pass instead.
 - A suggested draft that was turned off on this machine in an earlier run is not tried again for the same
   model. A draft you name with `--draft-model` is still tried, and stderr says it lost last time.
