@@ -79,7 +79,7 @@ expert cache), at a context of at most 2,560 tokens. Run at the desk, in headles
 on the same machine: the published set gave the reference's 16 greedy tokens, tokens only
 ([Qwen4 in the browser](#what-the-import-refuses)). The WebGPU tier refuses it.
 Needle 3 (`NeedleForToolCalling`), Cactus Compute's tool-calling model, runs on the `cpu` lane alone from its one
-`.cact` file, named by its path ([A Needle 3 file](#a-needle-3-file)).
+`.cact` file, named by its Hub reference or its path ([A Needle 3 file](#a-needle-3-file)).
 FLUX.2 klein 4B, an image pipeline, makes images
 from a prompt on the `cpu` and `metal` lanes ([Image pipelines](#image-pipelines)), and dflow_2b, an image model,
 on the `cpu` lane alone ([dflow_2b](#dflow_2b)).
@@ -514,20 +514,46 @@ name.
 
 Cactus Compute's Needle 3 (`Cactus-Compute/needle3` on Hugging Face) is a small tool-calling model: a list of
 tools and a request in, a JSON list of function calls out (`[]` when no tool fits). It ships as one file,
-`needle3.cact`, which `caldrix` reads by its path (a name ending `.cact`); `caldrix` does not fetch it by a Hub
-reference in this release, so download the file first. The file that has run is `needle3.cact` at revision
-`c95d25b4efa1e9601e785d92438e4ade0dbddbf8` (35,335,380 bytes, sha256
+`needle3.cact`, which `caldrix` fetches by its Hub reference, or reads by its path (a name ending `.cact`). The file
+that has run is `needle3.cact` at revision `c95d25b4efa1e9601e785d92438e4ade0dbddbf8` (35,335,380 bytes, sha256
 `c9d915eca282ed42d1a09b143b592adb4cc6744ffe2d294adf5cfc5548170c38`).
 
 ```sh
+caldrix run Cactus-Compute/needle3 --tools @tools.json -p "turn on the kitchen lights"
+caldrix serve Cactus-Compute/needle3
 caldrix run ./needle3.cact --tools @tools.json -p "turn on the kitchen lights"
-caldrix serve ./needle3.cact
 ```
+
+The reference takes three forms:
+
+- `Cactus-Compute/needle3`, the file on the repository's `main`;
+- `Cactus-Compute/needle3@<revision>`, the file at that revision;
+- `Cactus-Compute/needle3:needle3.cact` (`owner/name[@revision]:<file>.cact`), the file by its name.
+
+Online, the first two need the model index, which `caldrix` downloads when it has none: the index, or a lookup on the
+Hub for a repository it lacks, says that the repository is of Needle 3's class. Online with no usable index, a bare
+name is not recognised and is refused; the form with the file's name works without the index.
+
+One file is downloaded, `needle3.cact`; the repository's checkpoint and tokenizer files are not. Before that,
+`caldrix` reads the start of the file, its header and directory (25,872 bytes of the published one), and
+refuses what it cannot run: another model's container, a lane, a flag, a context, or too little memory or disk. The
+downloaded file is held to the size and SHA-256 of the repository's listing before it is used, and kept in the `cact`
+directory of the caldrix cache (`CALDRIX_CACHE_DIR`, else `$XDG_CACHE_HOME/caldrix`, else `~/.cache/caldrix`). A later
+run looks the revision up on the Hub and downloads the file again only when it has changed.
+
+With `CALDRIX_OFFLINE` or `HF_HUB_OFFLINE` set, no request is made and the kept file runs, under the revision it was
+fetched by; the model index is not needed. A bare name runs offline only when it was fetched by the bare name before;
+a file fetched by its file name alone runs offline by that name.
+
+`caldrix serve` names the model by the repository's id for the first two forms, and by the whole reference for the
+form with the file's name.
 
 It runs on the `cpu` lane alone (`auto` takes it there, and `--backend cpu` names it), resident, at the f32 plan,
 one request at a time, greedy. What ran, at the desk on one `x86-64-v3` machine: the engine gave our reference's
-greedy tokens on four prompts, and `caldrix run` and one `caldrix serve` chat request each returned the
-reference's call for the example above, with the tools file below.
+greedy tokens on four prompts, and `caldrix run` and one `caldrix serve` chat request, by the file's path, each
+returned the reference's call for the example above, with the tools file below. `caldrix run` returned the same call by
+the Hub reference in all three forms, the pinned one also offline from the kept file. `caldrix serve` by the reference has
+not run on the published file.
 
 The prompt is built from an optional system message (`--system`, or a `system` message first), the tools and
 one user message. The tools are a JSON array, each tool as written (an OpenAI-style
