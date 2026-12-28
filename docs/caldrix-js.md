@@ -200,7 +200,9 @@ The constraint does not read `tagged-function`. On such a model `constrained` is
 its calls as function blocks, which the tool constraint does not read; leave toolConstraint unset or false to run
 it unconstrained`), and so are `"required"` and `{ name }` (`tools: this model writes its calls as function
 blocks, which the tool constraint does not read; a call cannot be forced on it, so use toolChoice: "auto"`).
-No browser has run a real model's function call; the `caldrix` command has, on the `cpu` lane
+A real model's function-block call has run in a browser once, on the WebAssembly tier in headless Chromium (the
+browser-gate record, entry 188): one prompt and one tool, on a Qwen3.5 0.8B Q6_K file. No other model's has, and none
+on the WebGPU tier. The `caldrix` command has read one on the `cpu` lane
 ([caldrix run](run.md#tools)).
 
 ### Errors
