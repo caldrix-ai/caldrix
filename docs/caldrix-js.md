@@ -234,7 +234,10 @@ says why. The list is not per
 role: in the Q4 file `Q5_K` was the fused `attn_qkv` matrices' kind and `Q6_K` the head's and half the `ffn_down`
 matrices', so no kind ran in every role. Where an adapter the browser does not report as a software one is offered,
 `backend: "auto"` now loads an admitted file on the WebGPU tier rather than the wasm tier, at the default context of
-2,048, which has been prechecked, not run. A Phi-3 checkpoint directory, a
+2,048, which has been prechecked, not run. An unquantized Phi-3 checkpoint directory is judged by the memory check on both
+tiers, one with long rope factors or a partial rotation too; with long rope factors its context is capped at the config's
+`original_max_position_embeddings`. No real one has loaded in a browser, and only tiny generated ones have run, at the
+desk outside a browser (the browser-gate record, entries 168 and 169; arithmetic, not a model). A
 Phi-3 GGUF file with unquantized layer weights (Microsoft's fp16 file among them, by its header) and one with long rope factors or
 a partial rotation are refused by name (`architecture`) on both tiers before any weight byte. Checked once, in
 headless Chromium on a CPU, on the Q4 file: its reference's 16 tokens at a 64-row context and at the default
