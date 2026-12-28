@@ -37,7 +37,8 @@ runs the model.
 ## The API
 
 The package exports `Caldrix`, `Engine`, `probe` and `CaldrixError`, the speech API (`SpeechEngine`,
-`toWav` and `createSpeechPlayer`; see [Speech](#speech)), and the types the signatures below name. As the
+`toWav` and `createSpeechPlayer`; see [Speech](#speech)), `ImageEngine` (see
+[Making an image](#making-an-image)), and the types the signatures below name. As the
 package's declarations have them:
 
 ```ts
@@ -49,6 +50,8 @@ class Caldrix {
   static fit(facts: RepoFacts, opts?: RepoFitOptions): Promise<FitResult>;
   static loadSpeech(model: string, opts?: SpeechLoadOptions): Promise<SpeechEngine>;
   static checkSpeech(model: string, opts?: SpeechCheckOptions): Promise<SpeechCheckResult>;
+  static loadImage(model: string, opts?: ImageLoadOptions): Promise<ImageEngine>;
+  static checkImage(model: string, opts?: ImageCheckOptions): Promise<ImageCheckResult>;
 }
 class Engine {
   chat(messages: ChatMessage[], opts?: GenerateOptions): AsyncIterable<Delta>;
@@ -525,6 +528,115 @@ device has run it, and no one has judged the sound. The package's browser tests 
 and a tiny test codec in headless Chromium: their frames equal the reference's, and the pieces equal one whole
 decode.
 
+## Making an image
+
+This section describes caldrix.js 0.43.0, which is not yet published.
+
+`Caldrix.loadImage("dflow-2b")` loads dflow_2b, an image model, into a worker of its own, and `ImageEngine.generate`
+makes an image of a prompt, on the wasm tier alone and with the model's int8 denoiser.
+
+**The real model has not run in a browser.** What has run, in headless Chromium at the desk (the browser-gate record,
+entry 185), is the whole path on tiny random-weight test files (arithmetic, not a model), and `checkImage` on the real
+model's config files alone. See [What has run, and where](#what-has-run-and-where).
+
+```ts
+class ImageEngine {
+  generate(prompt: string, opts?: ImageGenerateOptions): Promise<ImageResult>;
+  dispose(): Promise<void>;
+}
+
+interface ImageLoadOptions {
+  offline?: boolean;
+  hubBaseUrl?: string;
+  threads?: number;
+  signal?: AbortSignal;
+  assets?: LoadOptions["assets"];
+  onProgress?: LoadOptions["onProgress"];
+}
+
+interface ImageCheckOptions {
+  size?: `${number}x${number}`;
+  promptIds?: number;
+  threads?: number;
+  hubBaseUrl?: string;
+  signal?: AbortSignal;
+  assets?: LoadOptions["assets"];
+}
+
+interface ImageGenerateOptions {
+  size?: `${number}x${number}`;
+  steps?: number;
+  guidance?: number;
+  seed?: number;
+  signal?: AbortSignal;
+  onProgress?: (p: { step: number; steps: number }) => void;
+}
+
+interface ImageResult {
+  rgba: Uint8ClampedArray<ArrayBuffer>;
+  png: Uint8Array<ArrayBuffer>;
+  width: number;
+  height: number;
+  defaulted: boolean;
+  steps: number;
+  guidance: number;
+  seed: number;
+  weights: "int8";
+  threads: number;
+}
+
+interface ImageCheck {
+  ok: true;
+  model: string;
+  revision: string;
+  weights: "int8";
+  size: { width: number; height: number };
+  defaulted: boolean;
+  promptIds: number;
+  threads: number;
+  stages: { stage: string; bytes: number }[];
+  download: { files: number; bytes: number; kept: number };
+  licences: { part: string; licence: string; url: string }[];
+}
+
+type ImageCheckResult = ImageCheck | { ok: false; kind: Kind; message: string };
+```
+
+- **`loadImage`** takes `dflow-2b` or `data-archetype/dflow_2b`, at the one revision this build pins. It keeps the
+  model's pinned files in the origin's private file system and opens them there, so it needs a browser that has one, with
+  synchronous file access in a worker (`createSyncAccessHandle`); one without is refused (`backend`), and so is a second
+  engine on the same model while the first holds its files. A file already kept is not fetched again.
+- **`checkImage`** says, from the pinned config files alone, each stage's memory (`stages`), what a load keeps
+  (`download`) and the licences of the model's parts. It keeps those config files too, so it needs the private file
+  system as a load does. `download.bytes` is every byte a load keeps in this browser and
+  `download.kept` how many of them it has kept already, the config files the check itself fetched included, so a load
+  has the difference left to fetch. It takes `threads` as `loadImage` does and fits the image as a load with the same
+  `threads` would run it on this page (`threads` in the answer); it starts no thread worker. It never
+  rejects: a refusal is `{ ok: false, kind, message }`.
+- **`licences`**, in `checkImage`'s answer, has the part, its licence's name and a link to its text for each of the
+  model's three parts: the denoiser (Apache-2.0), the text encoder (Gemma Terms of Use) and the decoder's weights (DINOv3
+  License). `loadImage` asks for no acknowledgement: showing them is the page's decision.
+- **Refusals** carry a `kind`: `request` for an option out of range or a call the engine cannot take now, `fit` for an
+  image that does not fit one 32-bit memory per stage, `digest` for a file that is not the pinned one, `validate` for one
+  that is malformed, `fetch` for a download that failed, was aborted or did not fit the site's storage, and `backend` for
+  what the browser lacks or a worker that failed.
+- Checks on one page run one after another, and a check waits for a load until the load is done with the config files,
+  not for its weights. Two loads of the same model at once take turns on the config files alone: the later may then be
+  refused (`backend`), as a second engine is. Neither is another tab, whose check or load may be refused the same way.
+- **`generate`** resolves with the pixels (`rgba`), the same image as a PNG file (`png`), the size used and the
+  options the run took. The default size is 512×512 (`defaulted` says it was taken), `steps` defaults to 50 and
+  `guidance` to 2.5; without a `seed` one is drawn, and the result says which. One image at a time per engine: a second while one runs is refused (`request`). Aborting
+  `signal` stops it after the step under way and rejects with `request`; the engine then takes the next.
+  `ImageResult.threads` says how many threads it ran on.
+- **`threads`**, an option of `loadImage`: on a cross-origin isolated page an image runs on as many threads as the
+  browser reports cores, at most 8, unless `threads` gives a count (1 to 64); `threads: 1` turns threads off. On any
+  other page it runs on one, whatever was asked. Threads need a shared memory: where the browser refuses it, an image
+  runs on one thread when `threads` was not given, and a load that gave a count above 1 is refused (`backend`) before
+  any file is asked for. A load whose thread workers do not start is refused (`backend`) too. Each stage of an image
+  starts thread workers of its own, so one that does not start, or fails, can also reject a `generate` (`backend`);
+  that ends the engine: dispose it and load the model again.
+- **`dispose()`** releases the model and its worker, and rejects an image under way.
+
 ## Options
 
 ```ts
@@ -775,7 +887,7 @@ count disagree with the table. Facts recorded from an older commit of a repo ans
 
 Only these runs are recorded (the browser-gate record: entries 5, 8 and 9 in the browser, and for the
 quantized aliases entries 10 and 11 off-browser and entries 12 and 14 in the browser, and for the adapter and
-nf4 repos entry 16 off-browser and entry 17 in the browser, and for `Caldrix.check` entry 20 in the browser, and for the Try page entry 21 in the browser, and for a GGUF file in a repo entry 22, and for `Caldrix.fit` entry 24, and for images entries 59, 60 and 63, and for weights in several memories entries 71 and 72); nothing else is claimed.
+nf4 repos entry 16 off-browser and entry 17 in the browser, and for `Caldrix.check` entry 20 in the browser, and for the Try page entry 21 in the browser, and for a GGUF file in a repo entry 22, and for `Caldrix.fit` entry 24, and for images entries 59, 60 and 63, and for weights in several memories entries 71 and 72, and for images made by an image model entry 185); nothing else is claimed.
 
 - **Model:** SmolLM2-135M-Instruct, one prompt, 8 greedy tokens; the adapter and nf4 repos below add a
   LoRA adapter over it and SmolLM2-360M-Instruct's nf4 repo, on their fixtures' prompt. No other model or prompt.
@@ -802,6 +914,7 @@ nf4 repos entry 16 off-browser and entry 17 in the browser, and for `Caldrix.che
 - `Caldrix.fit`: in headless Chromium against the loopback hub's tiny fixtures, on the wasm tier and on the WebGPU tier on Dawn/SwiftShader, a CPU: the committed facts of the hub's Q8_0 file and of its long-context copy answered `ok` with the tier, and the `maxContext` and `contextClamp` a load of that file reported in `doctor()`, with no request to the hub; the facts with one tensor's type changed to one this build lacks answered `architecture` naming it; off-browser, the fit from facts equals the fit from the header on every tiny fixture (entry 24).
 - images on the WebAssembly tier (the browser-gate record, entries 59 and 60), in headless Chromium on Linux. SmolVLM-256M-Instruct's browser check ran on a test build of the browser host that admitted the model ahead of this version. Its first run stopped where a JPEG's image rows, from the package's own decode of the file, were further from transformers' than the check's bound allows (entry 59). The owner then amended the JPEG check to hold to that bound the rows of the reference's own decode of the file, the real file's tokens still checked, and the second run passed (entry 60): on the test page at f32, four low-detail images, the reference decode and a 13-tile high-detail image gave transformers' tokens, with every checked tile's image rows within the bound, in tile order; at bf16, two low-detail images gave transformers' tokens; through `Caldrix.load` in its worker, the four low-detail images and a `Uint8Array` gave the test page's tokens. On the build the package ships: a tiny test vision model through `Caldrix.load` on the WebAssembly tier, token-exact to transformers' tokens at both details, with tile progress, a `Uint8Array` image, a mirrored image giving other tokens, a second turn, a cancel during the tiles and the request refusals (its tokens do not show the order of the tiles or of the rows within one), and the same model on the WebGPU tier on Dawn/SwiftShader, a CPU, token-exact at both details, `backend: "auto"` serving it there.
 - images on the WebGPU tier (the browser-gate record, entry 63), on the operator's Apple M1 Max in Playwright's full Chromium (new headless mode), on the Mac's own adapter, vendor `apple`, architecture `metal-3`. SmolVLM-256M-Instruct's browser check ran on a test build of the browser host that admitted the model on WebGPU ahead of this version; the version that ships it differs from that build in where the admission comes from. At f32 weight storage, checked: in the test worker three low-detail images, the reference's decode of the JPEG and a 13-tile high-detail image gave transformers' tokens, with every checked tile's image rows within the check's bound, and a WebP was refused by name; through `Caldrix.load` the three low-detail images and a `Uint8Array` gave the test worker's tokens, a call aborted at tile 2 of 13 ended with one `abort` delta, and the engine was usable after. At f16 weight storage the `Caldrix.load` cases ran as a diagnostic: their tokens were recorded, not compared.
+- images made by an image model (the browser-gate record, entry 185): in headless Chromium on Linux, at the desk, against the loopback hub. On tiny random-weight test files (arithmetic, not a model), `Caldrix.loadImage` and `generate` gave three images equal, pixels and PNG byte for byte, to the ones the desk makes outside a browser, on 1, 2 and 4 threads; a second visit fetched no model file; a cancelled image, a disposed engine and a second engine on the same files behaved as described above; and a hub that served a changed byte, a short file or a whole file for a range was refused by kind, with nothing of the refused file kept. With the real dflow_2b's config files and no weight, `Caldrix.checkImage` gave the desk's memory figures at 256×256 and at the default 512×512, and refused a larger size and an overlong prompt as `fit`. Not run: the real model's weights in any browser, a download of it from the real Hub, any other browser, the WebGPU tier, a page in a second tab, a browser that refuses the shared memory threads need or is out of storage for the site (stand-ins did both), an image under a bundler. No memory use and no time was measured.
 - **Not run:** images on any other WebGPU adapter, browser or device, or at f16 weight storage as a checked form; `backend: "auto"` on a real vision model; a multi-tile image of a real model through `Caldrix.load`; any other high-detail image or a bf16 high-detail image; any real GGUF repo by id in a browser; Llama 3.2 or any model with a 128k vocabulary in a browser; a 2D-grid dispatch on a real adapter (the WebGPU row kernels past the grid dimension limit ran on lavapipe only); the WebGPU heap clamp in a browser; any other WebGPU adapter or GPU; the WebAssembly tier in a headed browser;
   the scalar (non-SIMD) wasm build in a
   browser; real-Hub digest behaviour (the runs used a loopback Hub stand-in); a real Hub listing for a repo id
@@ -878,13 +991,13 @@ and `"auto"` then serves the load on wasm.
 ## Network
 
 No telemetry. The network is the Hub, for the model files you asked for (for a speech model, also its pinned
-codec file), and jsdelivr, for the package's own assets when the bundle's copy fails.
+codec file; for an image model, its pinned files and its decoder's, from that file's own repo), and jsdelivr, for the package's own assets when the bundle's copy fails.
 
 - **When the fallback fires:** the worker falls back if it fails before it is ready (its script, a chunk
   or the host glue did not load, or the page refused to construct it); the `.wasm` falls back, inside
   the worker, if its fetch fails. Each asset is tried locally first and falls back independently.
 - **What it fetches:** `https://cdn.jsdelivr.net/npm/@caldrix-ai/caldrix@<installed version>/dist/worker.js`
-  and `.../host/caldrix_web_bg.wasm` (for a speech model, `.../host/caldrix_speech_bg.wasm`), at the version you
+  and `.../host/caldrix_web_bg.wasm` (for a speech model, `.../host/caldrix_speech_bg.wasm`; for an image model, `.../host/caldrix_image_bg.wasm`), at the version you
   installed, so the `.wasm` matches the glue.
 - **It is never silent:** it is warned once per load on the console, and `doctor().assets` reports the
   source and URL of each asset.
