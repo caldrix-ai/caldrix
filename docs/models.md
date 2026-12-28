@@ -78,6 +78,8 @@ included, is read with its experts on demand (the experts a step needs are read 
 expert cache), at a context of at most 2,560 tokens. Run at the desk, in headless Chromium alone, from a stand-in Hub
 on the same machine: the published set gave the reference's 16 greedy tokens, tokens only
 ([Qwen4 in the browser](#what-the-import-refuses)). The WebGPU tier refuses it.
+Needle 3 (`NeedleForToolCalling`), Cactus Compute's tool-calling model, runs on the `cpu` lane alone from its one
+`.cact` file, named by its path ([A Needle 3 file](#a-needle-3-file)).
 FLUX.2 klein 4B, an image pipeline, makes images
 from a prompt on the `cpu` and `metal` lanes ([Image pipelines](#image-pipelines)), and dflow_2b, an image model,
 on the `cpu` lane alone ([dflow_2b](#dflow_2b)).
@@ -507,6 +509,64 @@ download (their projections' sizes give 4 bits), and neither has been downloaded
 tensor file in Cactus's older weight format is refused by name. Every other lane (the browser's two tiers
 included), at every width, any Gemma 4 size but E2B and 26B-A4B, `--dtype bf16` and `--weight-budget` are refused by
 name.
+
+## A Needle 3 file
+
+Cactus Compute's Needle 3 (`Cactus-Compute/needle3` on Hugging Face) is a small tool-calling model: a list of
+tools and a request in, a JSON list of function calls out (`[]` when no tool fits). It ships as one file,
+`needle3.cact`, which `caldrix` reads by its path (a name ending `.cact`); `caldrix` does not fetch it by a Hub
+reference in this release, so download the file first. The file that has run is `needle3.cact` at revision
+`c95d25b4efa1e9601e785d92438e4ade0dbddbf8` (35,335,380 bytes, sha256
+`c9d915eca282ed42d1a09b143b592adb4cc6744ffe2d294adf5cfc5548170c38`).
+
+```sh
+caldrix run ./needle3.cact --tools @tools.json -p "turn on the kitchen lights"
+caldrix serve ./needle3.cact
+```
+
+It runs on the `cpu` lane alone (`auto` takes it there, and `--backend cpu` names it), resident, at the f32 plan,
+one request at a time, greedy. What ran, at the desk on one `x86-64-v3` machine: the engine gave our reference's
+greedy tokens on four prompts, and `caldrix run` and one `caldrix serve` chat request each returned the
+reference's call for the example above, with the tools file below.
+
+The prompt is built from an optional system message (`--system`, or a `system` message first), the tools and
+one user message. The tools are a JSON array, each tool as written (an OpenAI-style
+`{"type":"function","function":{...}}` wrapper is removed), in the order given; the file that ran:
+
+```json
+[{"name":"set_lights","description":"Turn the lights in a room on or off, or set their brightness.",
+  "parameters":{"type":"object","properties":{"room":{"type":"string"},"state":{"type":"string","enum":["on","off"]},
+  "brightness":{"type":"integer"}},"required":["room"]}},
+ {"name":"get_weather","description":"Get the current weather for a city.",
+  "parameters":{"type":"object","properties":{"city":{"type":"string"}},"required":["city"]}}]
+```
+
+Without tools the prompt has no tools section. The model writes its reasoning, then `</think>`, then
+`<tool_call>[...]</tool_call>`: the calls in that array come back as tool calls (`tool_calls` in
+`caldrix run --json` and in the chat endpoint's reply), and the reasoning and `</think>` come back as the reply's
+text. A reply whose array does not parse is returned as text. The end-of-turn marker (`<|im_end|>`) is removed
+from the text shown, plain or streamed.
+
+The weights stay quantized as stored (2- and 4-bit codebook rows), never expanded to full-precision weights; on
+the `cpu` lane the rows the layers and the output head read are copied once into the lane at load, beside the
+file's mapping, and the precheck's fit counts them. The precheck reads the file's header and directory before
+any weight and prints the fit.
+
+Refused, by name: every other lane (the browser's two tiers included); more than one user message, an
+assistant or tool message; `--tool-constraint on`, a `tool_choice` other than the default and a
+`response_format`; any sampling setting but greedy; `--dtype bf16`; `--weight-budget`; a context past the file's
+8,192 positions; the `/v1/completions` and `/v1/systemone` endpoints (the chat endpoint runs it); `caldrix pool`.
+
+What differs from Cactus Compute's own runtime:
+
+- No schema grammar: the calls are usually valid JSON, not guaranteed, and not held to the tools' schemas.
+- No rewrite of the tools' names, descriptions or schemas, no grounding rules, and no confidence score or
+  suppression: the tools are sent as written, so a reply can differ from the publisher's runtime on the same
+  request.
+- The attention masks are the ones the model was trained with: a 1,024-token window on sixteen layers and full
+  attention on four. The publisher's runtime uses a 256-token window with pinned tokens, so outputs can differ
+  once more than 256 tokens follow the tools.
+- Activations and the key/value cache are f32, not int8.
 
 ## caldrix models
 

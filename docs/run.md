@@ -45,6 +45,8 @@ The model comes first; flags follow it.
    `owner/name[@revision]:<file>.zip`, Gemma 4 E2B or 26B-A4B, on the `cpu` lane
    ([models.md](models.md#a-cactus-directory)).
 7. **An Ollama tag**, `ollama:<name>[:<tag>]` ([models.md](models.md#ollama-tags)).
+8. **A Needle 3 file's path**, one `needle3.cact` file on this machine (a name ending `.cact`), on the `cpu` lane
+   ([models.md](models.md#a-needle-3-file)).
 
 An alias, a repo id or a repo's GGUF file is downloaded into the Hugging Face cache the first time and read from there after.
 A Cactus archive is checked before its download, verified against the repo's listing and unpacked into the caldrix
