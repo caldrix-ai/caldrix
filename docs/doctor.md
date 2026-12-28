@@ -213,7 +213,7 @@ usable, `auto`'s refusal says on its `nvidia` line why it did not use a GPU
   which includes a machine that cannot create a queue: no AMD lane runs there. A `gfx1100` on native
   Linux is refused by name. A usable line says `inferno's own runtime`, `chosen by --backend hip alone`
   (`--backend auto` does not choose this card) and
-  `speculation runs there only when --speculate draft or --speculate ngram is given with --max-batch 1`;
+  `speculation runs there only when --speculate draft or --speculate ngram is given with --max-batch 1 and --dtype f32`;
   the line still ends `speculation=no`. Speculation on this card is built and has not yet run on one, and
   `--speculate auto` turns itself off there ([run.md](run.md#speculative-decoding)).
   A quantized safetensors checkpoint is expanded to dense weights when it loads, where the format is
