@@ -79,8 +79,9 @@ streamed into the device's buffers on the WebGPU tier, each row the converted at
 source arrives and the fingerprint taken from the stream, checked at its end. In headless Chromium a tiny
 random-weight `uniform` model gave its reference's tokens on the wasm tier and on the WebGPU tier on a software
 adapter, a CPU, and the three published conversions gave the CPU lane's tokens on the wasm tier and, at f32
-storage, on the WebGPU tier on that software adapter, the two `2-norm` ones admitted by their fingerprint; no GPU
-has run one.
+storage, on the WebGPU tier on that software adapter, the two `2-norm` ones admitted by their fingerprint. On one GPU, an Apple
+M1 Max's own adapter in Playwright's full Chromium, the three gave their reference's and the CPU lane's 16 tokens at f16
+storage, once (the browser-gate record, entry 101); no other GPU has run one.
 
 A plain Qwen2 or Qwen3 loads on both tiers from a quantized GGUF file, one whose weight matrices are all quantized,
 by its repo id and `file`. A file with an unquantized weight matrix is refused (`architecture`) naming the first one, a file

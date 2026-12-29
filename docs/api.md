@@ -305,7 +305,7 @@ carries, beside klein's two keys, what the request ran:
 weights, [run.md](run.md#generating-an-image-with-dflow_2b)), not a request field: a body
 naming it is refused as any other unknown field. The log line adds each request's steps and guidance to klein's facts, never the prompt. Each request loads and
 releases every stage. A request whose client goes while it is being generated is stopped after the step it is on
-(a step itself is not cut short) and the server takes the next request. No request has been sent to this endpoint on the real weights ([run.md](run.md#generating-an-image-with-dflow_2b)
+(a step itself is not cut short) and the server takes the next request. Two requests have been sent to this endpoint on the real weights, at 256×256 and four steps, and none at the defaults ([run.md](run.md#generating-an-image-with-dflow_2b)
 says what has run); no image quality or speed is claimed.
 
 ## `GET /v1/models`
