@@ -80,6 +80,8 @@ on the same machine: the published set gave the reference's 16 greedy tokens, to
 ([Qwen4 in the browser](#what-the-import-refuses)). The WebGPU tier refuses it.
 Needle 3 (`NeedleForToolCalling`), Cactus Compute's tool-calling model, runs on the `cpu` lane alone from its one
 `.cact` file, named by its Hub reference or its path ([A Needle 3 file](#a-needle-3-file)).
+Whistle, Cactus Compute's speech-to-text model, turns a WAV clip into text on the `cpu` lane alone, through
+`caldrix run --audio`, from its one `.cact` file named by its path ([A Whistle file](#a-whistle-file)).
 FLUX.2 klein 4B, an image pipeline, makes images
 from a prompt on the `cpu` and `metal` lanes ([Image pipelines](#image-pipelines)), and dflow_2b, an image model,
 on the `cpu` lane alone and, through caldrix.js, on the browser's wasm tier ([dflow_2b](#dflow_2b)).
@@ -599,6 +601,47 @@ What differs from Cactus Compute's own runtime:
   attention on four. The publisher's runtime uses a 256-token window with pinned tokens, so outputs can differ
   once more than 256 tokens follow the tools.
 - Activations and the key/value cache are f32, not int8.
+
+## A Whistle file
+
+Cactus Compute's Whistle (`Cactus-Compute/whistle` on Hugging Face) is a small speech-to-text model for English, German,
+French, Spanish, Italian, Dutch and Polish. It ships as one file, `whistle.cact`. `caldrix` does not fetch it yet:
+download it yourself and name it by its path. The file that has run is `whistle.cact` at revision
+`88cb00eeb8928ddbcd410b491584f938ba030b07` (16,919,407 bytes, sha256
+`b6e02f048568ac5d01a2042556c658061e699acbc0aa2a1439f52f3d461dffeb`).
+
+```sh
+caldrix run ./whistle.cact --audio clip.wav
+```
+
+The clip is a mono 16 kHz WAV file of 16-bit PCM or 32-bit float samples, at most 30 seconds;
+[run.md](run.md#turning-a-clip-into-text) has the rest of the clip's rules, the flags and the output.
+
+It runs on the `cpu` lane alone (`auto` takes it there, and `--backend cpu` names it), resident, at the f32 plan, one
+clip a run, greedy. What ran, at the desk on one `x86-64-v3` machine: three clips, one English recording of 6.5 seconds and
+two cuts of it. On each, the engine gave our reference's tokens, language and text, and so did `caldrix run`, from the
+clip as 32-bit float and as 16-bit PCM. That says the engine computes what our reference does; it does not say how
+accurate the model is, and no accuracy or speed is claimed. **Not run**: the other six languages, any other recording,
+and any clip over 7 seconds, though clips up to 30 seconds are accepted.
+
+The quantized weights stay as stored (2- and 4-bit codebook rows), but for two small matrices of the layers that first
+read the sound, which are expanded at load.
+
+Refused, by name: a Hugging Face reference given with `--audio` (without it, the refusal of a file `caldrix` has not kept
+can name Needle 3 instead); `caldrix serve` and `caldrix pool`; every other lane, the browser's two
+tiers included; `tunix` and `rankix`; `--dtype bf16`; `--weight-budget`; any sampling setting; a context past the model's 320
+positions; and a `.cact` file made by the publisher's own build command, whose weights are stored at other
+widths than the published file's.
+
+What differs from Cactus Compute's own runtime:
+
+- The clip's loudness is not evened out. The publisher's runtime appears to do that, and its open reference code does not;
+  Inferno follows the open code, so a very quiet clip may give another text than theirs.
+- Activations and the key/value cache are f32, not int8.
+- The sound's features (its log-mel spectrum) are computed in 64-bit floats and rounded to 32 bits once, where the
+  publisher's open code computes them in 32 bits, so the two are not equal to the last digits.
+- One clip of at most 30 seconds, plain greedy decoding, the language the model's own choice: no detection of
+  silence, no word timestamps, no keyword biasing, no long audio and no streaming.
 
 ## caldrix models
 
