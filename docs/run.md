@@ -510,7 +510,7 @@ speculation on (below).
   card) with `--speculate draft --draft DIR`, a draft model's directory, or with `--speculate ngram`, and
   `--max-batch 1` in both cases; without `--max-batch 1` it is refused at start. For example:
   `caldrix run qwen3-0.6b --backend hip --speculate ngram --max-batch 1`. The main model must be a dense Llama-family or Qwen3 model: one whose weights stay quantized is refused before it
-  loads. Inferno's test of this passed on one card, once, for Qwen3-0.6B, at f32 and at the default bf16; `caldrix` itself has not run it on a card. `--speculate auto` turns itself off there, and a
+  loads. Inferno's tests of this each passed once on a rented card, for Qwen3-0.6B, at f32 and at the default bf16: the engine's, and `caldrix`'s own with the model as its own draft. `--speculate auto` turns itself off there, and a
   `--draft-model` you name is not used, with stderr naming the flags to pass instead.
 - A suggested draft that was turned off on this machine in an earlier run is not tried again for the same
   model. A draft you name with `--draft-model` is still tried, and stderr says it lost last time.
