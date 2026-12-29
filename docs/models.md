@@ -251,13 +251,13 @@ A Q4_K_M, Q8_0 or Q6_K tag is read and sized before any download. It runs at an 
   were token-exact in f32 by their token gates (eight greedy tokens of one prompt each). On an RX 7900 XTX
   the lane accepts quantized tags and GGUF files, also one request at a time. On one such card
   `smollm2:135m-instruct-q4_K_M`, `smollm2:135m-instruct-q8_0` and `qwen2.5:0.5b-instruct-q4_K_M` were
-  token-exact in f32 by their token gate; one of the kernels they used has been rebuilt since and has not
-  run on a card. There a quantized model can be refused when it loads, after the
+  token-exact in f32 by their token gate, and so was one wider model, `deepseek-r1:8b-llama-distill-q4_K_M`
+  (hidden size 4096), for eight tokens of one prompt. There a quantized model can be refused when it loads, after the
   download, if its compiled code needs scratch memory, which the card's runtime does not provide;
   `--backend cpu` runs such a model. In the builds read at the desk no model needed any for the eight
   quantized kinds the lane takes at hidden sizes of 2048, 2304, 4096 and 5120 (feed-forwards of 8192, 5632,
-  14336 and 27648). These are readings of compiled code at the sizes tried, not a complete rule, and no model of
-  those sizes has been tried on a card.
+  14336 and 27648). These are readings of compiled code at the sizes tried, not a complete rule, and the one
+  model above is the only one of those sizes tried on a card.
 
 Quantized safetensors checkpoints are covered in
 [Quantized safetensors checkpoints](#quantized-safetensors-checkpoints).
