@@ -82,7 +82,7 @@ Needle 3 (`NeedleForToolCalling`), Cactus Compute's tool-calling model, runs on 
 `.cact` file, named by its Hub reference or its path ([A Needle 3 file](#a-needle-3-file)).
 FLUX.2 klein 4B, an image pipeline, makes images
 from a prompt on the `cpu` and `metal` lanes ([Image pipelines](#image-pipelines)), and dflow_2b, an image model,
-on the `cpu` lane alone ([dflow_2b](#dflow_2b)).
+on the `cpu` lane alone and, through caldrix.js, on the browser's wasm tier ([dflow_2b](#dflow_2b)).
 
 ## Aliases
 
@@ -191,7 +191,9 @@ its denoiser, `model.safetensors`, with four configuration files) and `data-arch
 No other file of either repo is fetched, and no code in them is run. It is not a row of the alias table above.
 `caldrix run` makes one PNG from a prompt with it ([run.md](run.md#generating-an-image-with-dflow_2b)) and
 `caldrix serve` serves it ([serve.md](serve.md#dflow_2b)), on the `cpu` lane alone: every other lane refuses it by
-name, as do `caldrix pool`, the browser build, tunix and rankix.
+name, as do `caldrix pool`, tunix and rankix. In a browser, `Caldrix.loadImage` runs it on the wasm tier, with its 8-bit
+denoiser weights, from caldrix.js 0.43.0, which is not yet published ([caldrix-js.md](caldrix-js.md#making-an-image));
+the WebGPU tier does not run it.
 
 Its three parts carry three licences, as its repos state them. `caldrix` prints them when it first downloads the
 model, and `caldrix models info dflow-2b` names them with their links:
@@ -212,12 +214,14 @@ the largest stage held at f32 plus a fixed overhead, 8.45 GiB for the pinned fil
 denoiser's stage is twice `model.safetensors` less three times `model_int8.safetensors`); that is a lower bound, and
 the image size is not counted. `--weights int8` also reads the denoiser's published 8-bit weights,
 `model_int8.safetensors` of `data-archetype/dflow_2b` at the same pin (1,913,546,368 bytes, about 1.9 GB more to
-fetch, fetched only for that choice, `cpu` lane only; [run.md](run.md#generating-an-image-with-dflow_2b)). The same seed gives a different image from the reference implementation's, which draws
-its noise another way. What has run is on the `cpu` lane at the desk: 256×256 at four steps on the real weights
+fetch, fetched by `caldrix` only for that choice, `cpu` lane only; [run.md](run.md#generating-an-image-with-dflow_2b)). The same seed gives a different image from the reference implementation's, which draws
+its noise another way. What has run on the `cpu` lane is at the desk: 256×256 at four steps on the real weights
 against the reference's own modules, and one `caldrix run` at those settings. The default 512×512 and the default 50
 steps have run once at the desk through `caldrix run`, beside the reference's modules in f32, given the engine's own noise for that seed (the
 two images differ in 520 of 786,432 bytes, each by one level), and `caldrix serve dflow-2b` answered two 256×256
-four-step requests; no other size or step count has run on the real weights. Nothing about image quality or speed is
+four-step requests; no other size or step count has run on the real weights on the `cpu` lane. In the browser, in one
+headless Chromium at the desk, the real weights have made 256×256 images at one and four steps and one 512×512 image at
+four steps ([what has run, and where](caldrix-js.md#what-has-run-and-where)). Nothing about image quality or speed is
 claimed.
 
 ## Ollama tags

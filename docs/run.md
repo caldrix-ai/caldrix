@@ -354,7 +354,7 @@ stage compared against the reference's own modules, and `caldrix run dflow-2b` o
 which wrote its PNG. The default 512×512 and 50 steps have run once at the desk through `caldrix run` (that run's peak resident
 memory reading, 12.73 GiB), beside the reference's modules in f32, given the engine's own noise for that seed: the two images differ in 520 of
 786,432 bytes, each by one level, and both show the same subject. `caldrix serve dflow-2b` has answered two requests
-at 256×256 and four steps on the real weights. No other size or step count has run on the real weights, nor a request
+at 256×256 and four steps on the real weights. No other size or step count has run on the real weights on the `cpu` lane, nor a request
 to `serve` at the defaults. No image quality or speed is claimed.
 
 What has run with `--weights int8`, at the desk on the CPU lane, on one x86-64 machine
@@ -382,7 +382,10 @@ weights, and `caldrix run dflow-2b --weights int8` itself ran once, at 256×256 
   5.31 GiB for `int8` and 12.25 GiB for `bf16` at that size. One run each on a loaded desk, no oracle image exists
   at that size, and nothing here is a timing, a speed comparison of the two choices or a quality claim.
 
-Not run: any ISA row but the desk's, any lane but the CPU, the browser tiers, a Mac, the authors' 8-bit activation
+In a browser, caldrix.js has run these weights on its wasm tier, in one headless Chromium at the desk
+([caldrix-js.md](caldrix-js.md#what-has-run-and-where)).
+
+Not run: any ISA row but the desk's, any other lane, the browser's WebGPU tier, a Mac, the authors' 8-bit activation
 mode (only the weight-only arithmetic exists), `caldrix run dflow-2b --weights int8` at 512×512 and 50 steps, `caldrix serve` on the
 real weights (the server was run on a tiny generated model and a local stand-in for the Hub), any comparison with the
 reference at 256×256, a fetch of `model_int8.safetensors` from the
