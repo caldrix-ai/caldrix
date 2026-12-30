@@ -632,8 +632,12 @@ With `CALDRIX_OFFLINE` or `HF_HUB_OFFLINE` set, no request is made and the kept 
 fetched by. A bare name runs offline only when it was fetched by the bare name before; a file fetched by its file name
 alone runs offline by that name.
 
-The model index holds no description of a Whistle file yet: for `Cactus-Compute/whistle`, `caldrix models info` does not
-say what the file is or which lane runs it. The reference does not need one.
+`caldrix models info Cactus-Compute/whistle` says what the file is and which lane runs it: its size, its decoder and
+encoder layers, width, vocabulary and context, the memory a run asks for at the longest clip, and whether this machine
+has it. A second line gives the languages, the sample rate and the longest clip the repository states, marked as the
+repository's own words, which `caldrix` does not check. No model file is downloaded for it. The published model index
+holds no description of a Whistle file yet, so `caldrix` reads the start of the file on the Hub instead; offline,
+without such a description, it cannot say any of this. The reference needs no description to run.
 
 The clip is a mono 16 kHz WAV file of 16-bit PCM or 32-bit float samples, at most 30 seconds;
 [run.md](run.md#turning-a-clip-into-text) has the rest of the clip's rules, the flags and the output.
