@@ -866,8 +866,8 @@ Every other architecture is refused by name. Within those, the import refuses:
   the Qwen3 also at bf16). The browser (caldrix.js, both tiers) loads the same forms by repo id, a conversion
   read whole and a `2-norm` model's weights checked against the carried fingerprints once its weight file is in:
   in headless Chromium a tiny random-weight `uniform` model gave its reference's tokens on the WebAssembly tier
-  and on the WebGPU tier on a software adapter, a CPU, and that is all a browser has run — no published
-  conversion has been loaded in a browser and no device has run one. Every other lane, quantizing them, an
+  and on the WebGPU tier on a software adapter, a CPU, and on one Apple M1 Max's adapter, and that is all a
+  browser has run — no published conversion has been loaded in a browser and no device has run one. Every other lane, quantizing them, an
   adapter over them and speculative decoding refuse them by name;
 - NemotronH (`NemotronHForCausalLM`) anywhere but the `cpu` lane, the `metal` lane in the forms below and the browser's two tiers: it runs on the `cpu` lane from a dense checkpoint
   at the f32 plan, a desk reading and not a hardware run (`caldrix run --backend cpu` gave the reference's 16
