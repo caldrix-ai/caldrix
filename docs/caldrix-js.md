@@ -193,8 +193,8 @@ before acting on it then), and refuses `"required"` and `{ name }` (`toolChoice 
 constraint`). The first constrained chat after a model loads reads its vocabulary once, which adds to that
 chat's time.
 
-`tagged-function` and `constrained` are from caldrix.js 0.43.0, which is not yet published. A published version
-refuses tools by name on a model that writes function blocks.
+An older caldrix.js, one without `tagged-function` and `constrained`, refuses tools by name on a model that writes
+function blocks.
 
 The constraint does not read `tagged-function`. On such a model `constrained` is `false`, and a chat that leaves
 `toolConstraint` unset runs unheld, as with `false`. `toolConstraint: true` is refused (`tools: this model writes
@@ -548,8 +548,6 @@ and a tiny test codec in headless Chromium: their frames equal the reference's, 
 decode.
 
 ## Making an image
-
-This section describes caldrix.js 0.43.0, which is not yet published.
 
 `Caldrix.loadImage("dflow-2b")` loads dflow_2b, an image model, into a worker of its own, and `ImageEngine.generate`
 makes an image of a prompt, on the wasm tier alone and with the model's int8 denoiser.

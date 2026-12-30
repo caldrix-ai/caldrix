@@ -194,7 +194,7 @@ No other file of either repo is fetched, and no code in them is run. It is not a
 `caldrix run` makes one PNG from a prompt with it ([run.md](run.md#generating-an-image-with-dflow_2b)) and
 `caldrix serve` serves it ([serve.md](serve.md#dflow_2b)), on the `cpu` lane alone: every other lane refuses it by
 name, as do `caldrix pool`, tunix and rankix. In a browser, `Caldrix.loadImage` runs it on the wasm tier, with its 8-bit
-denoiser weights, from caldrix.js 0.43.0, which is not yet published ([caldrix-js.md](caldrix-js.md#making-an-image));
+denoiser weights, from caldrix.js 0.43.0 on ([caldrix-js.md](caldrix-js.md#making-an-image));
 the WebGPU tier does not run it.
 
 Its three parts carry three licences, as its repos state them. `caldrix` prints them when it first downloads the
