@@ -14,7 +14,7 @@ caldrix run <pipeline> -p PROMPT -o OUT.png [--size WxH] [--seed N] [--backend a
 caldrix run dflow-2b -p PROMPT -o OUT.png [--size WxH] [--seed N] [--steps N] [--guidance S] [--backend auto|cpu] [serving flags]
 caldrix run <speech> -p TEXT -o FILE.wav [--codec FILE] [--frames-out FILE] [--temperature T] [--top-k N]
     [--repetition-penalty R] [--seed N] [--cpu-isa ISA] [--threads N]
-caldrix run <file>.cact --audio CLIP.wav [--json] [--max-tokens N] [--ctx N] [--backend auto|cpu] [--cpu-isa ISA] [--threads N]
+caldrix run <file>.cact|<repo> --audio CLIP.wav [--json] [--plain] [--max-tokens N] [--ctx N] [--backend auto|cpu] [--cpu-isa ISA] [--threads N]
 ```
 
 The model comes first; flags follow it.
@@ -49,12 +49,13 @@ The model comes first; flags follow it.
 8. **A Needle 3 file**, on the `cpu` lane: by its Hub reference, `Cactus-Compute/needle3` (a repo id, as in 4) or
    `owner/name[@revision]:<file>.cact`, or by its path, one `needle3.cact` file on this machine (a name ending
    `.cact`) ([models.md](models.md#a-needle-3-file)).
-9. **A Whistle file**, on the `cpu` lane and with `--audio` alone: by its path, one `whistle.cact` file on this machine
-   (a name ending `.cact`) ([Turning a clip into text](#turning-a-clip-into-text)). It has no Hub reference yet.
+9. **A Whistle file**, on the `cpu` lane and with `--audio` alone: by its Hub reference, `Cactus-Compute/whistle` (a repo
+   id, as in 4) or `owner/name[@revision]:<file>.cact`, or by its path, one `whistle.cact` file on this machine (a name
+   ending `.cact`) ([Turning a clip into text](#turning-a-clip-into-text)).
 
 An alias, a repo id or a repo's GGUF file is downloaded into the Hugging Face cache the first time and read from there after.
 A Cactus archive is checked before its download, verified against the repo's listing and unpacked into the caldrix
-cache (its `cactus/` directory), its zip deleted, and read from there after. A Needle 3 file is checked before its
+cache (its `cactus/` directory), its zip deleted, and read from there after. A Needle 3 or a Whistle file is checked before its
 download, verified against the repo's listing and kept in the caldrix cache (its `cact/` directory).
 Anything else is refused before any download.
 
@@ -459,31 +460,36 @@ file rounded those weights to F16. No sound quality or speed is claimed.
 
 ## Turning a clip into text
 
-Whistle, Cactus Compute's speech-to-text model, turns one recorded clip into text. It is one `.cact` file, which you
-download yourself and name by its path ([models.md](models.md#a-whistle-file)); it runs on the `cpu` lane only, at
-`f32`, and `--backend auto` takes that lane.
+Whistle, Cactus Compute's speech-to-text model, turns one recorded clip into text. It is one `.cact` file, which
+`caldrix` fetches by its Hub reference or reads by its path ([models.md](models.md#a-whistle-file)); it runs on the `cpu`
+lane only, at `f32`, and `--backend auto` takes that lane.
 
 ```sh
+caldrix run Cactus-Compute/whistle --audio clip.wav
 caldrix run ./whistle.cact --audio clip.wav
 caldrix run ./whistle.cact --audio clip.wav --json
 ```
 
 - **The clip** is a WAV file with one channel, at 16,000 Hz, of 16-bit PCM or 32-bit float samples, from 400 samples
   (a fortieth of a second) to 480,000 (30 seconds). Nothing is resampled, mixed down, cut or made louder: any other
-  file is refused, saying what was found (`44100 Hz, not 16000`, `2 channels, not one`), before a weight is read.
-- **stdout** has the text alone. The language goes to stderr (`caldrix: language: en`). The model chooses it, among
-  English, German, French, Spanish, Italian, Dutch and Polish; it cannot be given.
+  file is refused, saying what was found (`44100 Hz, not 16000`, `2 channels, not one`), before a weight is read and before a
+  file named by its reference is downloaded.
+- **stdout** has the text alone; a control character in it other than a line break or a tab is left out. The language goes
+  to stderr (`caldrix: language: en`). The model chooses it, among English, German, French, Spanish, Italian, Dutch and
+  Polish; it cannot be given.
 - **`--json`** prints one JSON line instead: `prompt_ids`; `tokens`, the language tag's id and then the text's;
   `text`; `language`; `finish`, `stop` when the model ended the text and `length` when the context or `--max-tokens`
-  did; and `eos_token`, the id of the model's end mark whichever `finish` is.
+  did; and `eos_token`, the id of the model's end mark whichever `finish` is. Control characters in it are written as
+  escapes, and a file whose language tag holds one from U+007F to U+009F is refused with `--json`.
 - `--ctx` is the model's own 320 positions unless you give fewer; more is refused. `--max-tokens` counts the language tag
   and the end mark too.
-- The memory is checked before a weight is read, for a clip of 30 seconds whatever the clip's length.
+- The memory is checked before a weight is read, for a clip of 30 seconds whatever the clip's length; for a reference,
+  before the download, and the free disk space with it.
 - Beside those, only `--dtype f32`, `--threads`, `--cpu-isa` and `--plain` (which changes nothing here) are taken. `-p`, `-i`, `-o`, `--system`, `--tools`,
   `--raw`, the sampling flags (`--temperature 0` too), speculation and `--weight-budget` are refused by name, and
   every other model refuses `--audio`.
 
-Not there yet: a Hugging Face reference, `caldrix serve`, any GPU lane, the browser, clips over 30 seconds, streaming,
+Not there yet: `caldrix serve`, any GPU lane, the browser, clips over 30 seconds, streaming,
 word timestamps, and a list of words to listen for. What has run, and how the text can differ from the publisher's own runtime, is in
 [models.md](models.md#a-whistle-file).
 

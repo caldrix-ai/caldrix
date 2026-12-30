@@ -81,7 +81,7 @@ on the same machine: the published set gave the reference's 16 greedy tokens, to
 Needle 3 (`NeedleForToolCalling`), Cactus Compute's tool-calling model, runs on the `cpu` lane alone from its one
 `.cact` file, named by its Hub reference or its path ([A Needle 3 file](#a-needle-3-file)).
 Whistle, Cactus Compute's speech-to-text model, turns a WAV clip into text on the `cpu` lane alone, through
-`caldrix run --audio`, from its one `.cact` file named by its path ([A Whistle file](#a-whistle-file)).
+`caldrix run --audio`, from its one `.cact` file, named by its Hub reference or its path ([A Whistle file](#a-whistle-file)).
 FLUX.2 klein 4B, an image pipeline, makes images
 from a prompt on the `cpu` and `metal` lanes ([Image pipelines](#image-pipelines)), and dflow_2b, an image model,
 on the `cpu` lane alone and, through caldrix.js, on the browser's wasm tier ([dflow_2b](#dflow_2b)).
@@ -605,30 +605,52 @@ What differs from Cactus Compute's own runtime:
 ## A Whistle file
 
 Cactus Compute's Whistle (`Cactus-Compute/whistle` on Hugging Face) is a small speech-to-text model for English, German,
-French, Spanish, Italian, Dutch and Polish. It ships as one file, `whistle.cact`. `caldrix` does not fetch it yet:
-download it yourself and name it by its path. The file that has run is `whistle.cact` at revision
+French, Spanish, Italian, Dutch and Polish. It ships as one file, `whistle.cact`, which `caldrix`
+fetches by its Hub reference, or reads by its path (a name ending `.cact`). The file that has run is `whistle.cact` at revision
 `88cb00eeb8928ddbcd410b491584f938ba030b07` (16,919,407 bytes, sha256
 `b6e02f048568ac5d01a2042556c658061e699acbc0aa2a1439f52f3d461dffeb`).
 
 ```sh
+caldrix run Cactus-Compute/whistle --audio clip.wav
 caldrix run ./whistle.cact --audio clip.wav
 ```
+
+The reference takes three forms:
+
+- `Cactus-Compute/whistle`, the file on the repository's `main`;
+- `Cactus-Compute/whistle@<revision>`, the file at that revision;
+- `Cactus-Compute/whistle:whistle.cact` (`owner/name[@revision]:<file>.cact`), the file by its name.
+
+One file is downloaded, `whistle.cact`; the repository's other files are not. Before that, `caldrix` reads the start of
+the file, its header and directory (30,272 bytes of the published one), which say what model it holds, and refuses what
+it cannot run: a file that is not Whistle's, a lane, a flag, a context, a clip it does not read, or too little memory or
+disk. The downloaded file is held to the size and SHA-256 of the repository's listing before it is used, and kept in the
+`cact` directory of the caldrix cache, where a Needle 3 file is kept too ([A Needle 3 file](#a-needle-3-file)). A later run
+looks the revision up on the Hub and downloads the file again only when it has changed.
+
+With `CALDRIX_OFFLINE` or `HF_HUB_OFFLINE` set, no request is made and the kept file runs, under the revision it was
+fetched by. A bare name runs offline only when it was fetched by the bare name before; a file fetched by its file name
+alone runs offline by that name.
+
+The model index holds no description of a Whistle file yet: for `Cactus-Compute/whistle`, `caldrix models info` does not
+say what the file is or which lane runs it. The reference does not need one.
 
 The clip is a mono 16 kHz WAV file of 16-bit PCM or 32-bit float samples, at most 30 seconds;
 [run.md](run.md#turning-a-clip-into-text) has the rest of the clip's rules, the flags and the output.
 
 It runs on the `cpu` lane alone (`auto` takes it there, and `--backend cpu` names it), resident, at the f32 plan, one
-clip a run, greedy. What ran, at the desk on one `x86-64-v3` machine: three clips, one English recording of 6.5 seconds and
-two cuts of it. On each, the engine gave our reference's tokens, language and text, and so did `caldrix run`, from the
-clip as 32-bit float and as 16-bit PCM. That says the engine computes what our reference does; it does not say how
-accurate the model is, and no accuracy or speed is claimed. **Not run**: the other six languages, any other recording,
-and any clip over 7 seconds, though clips up to 30 seconds are accepted.
+clip a run, greedy. What ran, at the desk on one `x86-64-v3` machine: three clips, one English recording of 6.5 seconds
+and two cuts of it. On each, the engine gave our reference's tokens, language and text, and so did `caldrix run` by the
+file's path, from the clip as 32-bit float and as 16-bit PCM. By the Hub reference `caldrix run --json` gave the same
+for the 32-bit float clips in all three forms, the pinned revision also offline from the kept file, with one download.
+That says the engine computes what our reference does; it does not say how accurate the model is, and no accuracy or
+speed is claimed. **Not run**: the other six languages, any other recording, and any clip over 7 seconds, though clips
+up to 30 seconds are accepted.
 
 The quantized weights stay as stored (2- and 4-bit codebook rows), but for two small matrices of the layers that first
 read the sound, which are expanded at load.
 
-Refused, by name: a Hugging Face reference given with `--audio` (without it, the refusal of a file `caldrix` has not kept
-can name Needle 3 instead); `caldrix serve` and `caldrix pool`; every other lane, the browser's two
+Refused, by name: a run without `--audio`; `caldrix serve` and `caldrix pool`; every other lane, the browser's two
 tiers included; `tunix` and `rankix`; `--dtype bf16`; `--weight-budget`; any sampling setting; a context past the model's 320
 positions; and a `.cact` file made by the publisher's own build command, whose weights are stored at other
 widths than the published file's.
