@@ -244,7 +244,7 @@ space directly after them are in neither, nor is white space before an opening m
   Nemotron-3-Nano-4B's Q4_K_M file, on the wasm tier in headless Chromium. With `thinking` unset its reasoning and its
   answer arrived apart; with `thinking: false` there was no reasoning.
 
-A delta's `reasoning`, `thinking` and `thinkingSwitch()` are from caldrix.js 0.44.0, which is not yet published.
+A delta's `reasoning`, `thinking` and `thinkingSwitch()` are from caldrix.js 0.44.0 on.
 An older caldrix.js leaves a model's reasoning in `text`.
 
 ### Errors
