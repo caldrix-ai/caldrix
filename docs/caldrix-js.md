@@ -598,7 +598,7 @@ entry 189). Its 256×256 image of four steps equals, byte for byte, the one the 
 ran once, with nothing to compare the pixels with. The whole path also runs on tiny random-weight test files (arithmetic,
 not a model; entry 185). See [What has run, and where](#what-has-run-and-where).
 
-`backend` on `loadImage` and `checkImage`, and `ImageEngine`'s, `ImageResult`'s and `ImageCheck`'s, are from caldrix.js 0.45.0, which is not yet published.
+`backend` on `loadImage` and `checkImage`, and `ImageEngine`'s, `ImageResult`'s and `ImageCheck`'s, are from caldrix.js 0.45.0 on.
 
 ```ts
 class ImageEngine {

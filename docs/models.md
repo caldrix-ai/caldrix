@@ -195,7 +195,7 @@ No other file of either repo is fetched, and no code in them is run. It is not a
 `caldrix serve` serves it ([serve.md](serve.md#dflow_2b)), on the `cpu` lane alone: every other lane refuses it by
 name, as do `caldrix pool`, tunix and rankix. In a browser, `Caldrix.loadImage` runs it on the wasm tier, with its 8-bit
 denoiser weights, from caldrix.js 0.43.0 on ([caldrix-js.md](caldrix-js.md#making-an-image)). A load can ask for the
-browser's WebGPU tier by name (`backend: "webgpu"`) from caldrix.js 0.45.0, which is not yet published; that tier has run on
+browser's WebGPU tier by name (`backend: "webgpu"`) from caldrix.js 0.45.0 on; that tier has run on
 tiny test files alone, on a software adapter, and never with the real model or on a GPU.
 
 Its three parts carry three licences, as its repos state them. `caldrix` prints them when it first downloads the
