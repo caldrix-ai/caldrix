@@ -20,6 +20,11 @@ Every caldrix release, newest first. Each release's notes on GitHub are its sect
 
 - FLUX.2 klein 4B refuses `--steps` and `--guidance` (and a request's `steps` and `guidance`) by name: its preset
   fixes them.
+- `caldrix run` folds the reasoning when the model's chat template starts it, as it does when the model
+  starts it; keeps only the answers in the conversation it sends back, not the reasoning; and asks the
+  template for no thinking when a tool call is forced (`--tool-choice required` or a tool's name), or when the model writes its calls as bare JSON and the tool constraint is on.
+  The reply to a `--raw` prompt, or to one given to a model with no chat template, is no longer folded in the
+  full-screen view.
 
 ## [0.3.0] - 2026-11-27
 

@@ -58,6 +58,7 @@ class Engine {
   chat(messages: ChatMessage[], opts?: GenerateOptions): AsyncIterable<Delta>;
   complete(input: string | { ids: number[] }, opts?: GenerateOptions): AsyncIterable<Delta>;
   toolSupport(): Promise<ToolSupport>;
+  thinkingSwitch(): Promise<boolean>;
   doctor(): DoctorReport;
   dispose(): void;
 }
@@ -123,6 +124,7 @@ type ToolSupport = { supported: boolean; format?: "tagged-json" | "bare-json" | 
 
 interface Delta {
   text: string;
+  reasoning: string;
   token?: number;
   done: boolean;
   finishReason?: "stop" | "length" | "abort" | "tool_calls";
@@ -138,6 +140,7 @@ interface GenerationOptions {
   toolChoice?: "auto" | "none" | "required" | { name: string };
   toolConstraint?: boolean;
   constraint?: { json: Record<string, unknown> } | { oneOf: string[] };
+  thinking?: boolean;
   logprobs?: number;
   temperature?: number;
   topK?: number;
@@ -171,7 +174,9 @@ the prompt, and the calls the model makes are taken out of the answer and report
 itself.
 Nothing in the package runs a tool. To continue, send the assistant message with its `toolCalls` and a `tool`
 message per call with its `toolCallId` and the result as `content`. A block that looked like a call and was not
-one stays in the text and is named in `toolCallErrors`. `engine.toolSupport()` says whether the loaded model's
+one stays in the text and is named in `toolCallErrors`. A call written inside the model's
+[reasoning](#reasoning) is not a call: it stays in `reasoning`. A call whose opening mark shares a token with the end
+of the reasoning's closing mark is not read: it stays in `text` and is named in `toolCallErrors`. `engine.toolSupport()` says whether the loaded model's
 template takes tools and in which of the three call formats the package reads, or why not: `tagged-json` (a
 JSON object between the template's marks), `bare-json` (the object alone) or `tagged-function` (a block
 `<function=NAME><parameter=KEY>VALUE</parameter></function>` between the marks, each value read by the type the
@@ -205,6 +210,42 @@ A real model's function-block call has run in a browser once, on the WebAssembly
 browser-gate record, entry 188): one prompt and one tool, on a Qwen3.5 0.8B Q6_K file. No other model's has, and none
 on the WebGPU tier. The `caldrix` command has read one on the `cpu` lane
 ([caldrix run](run.md#tools)).
+
+### Reasoning
+
+A chat's reasoning is split from its answer. Each delta has `text`, the answer, and `reasoning`, what the
+model wrote as reasoning before it; either may be empty, and the marks (`<think>` and `</think>`) and the white
+space directly after them are in neither, nor is white space before an opening mark the model writes.
+
+- **When a reply is split.** Its reasoning is what stands before the first `</think>`, when the model's chat
+  template ends the prompt with `<think>`, or when `<think>` is the first thing the model writes, white space aside. Any other reply is
+  all `text`, a `</think>` in it included. A model that marks its reasoning another way is not split. A prompt that
+  itself ends with `<think>`, as a user message can make it on a template that writes no assistant header, starts the
+  reply inside a block.
+- **A reply cut inside its reasoning**, by `maxTokens` say, has an empty `text`: all it wrote is in `reasoning`.
+  Reasoning counts toward `maxTokens`.
+- **The next turn.** Send back `text` alone as the assistant's `content`; a message has no field for reasoning.
+- **Completions are not split.** `complete` renders no template, so its deltas carry every character in `text`
+  and an empty `reasoning`, and `thinking` on it is refused (`thinking: only a chat takes it`).
+- **`thinking`** is the chat template's own switch: `false` asks the model to answer without reasoning first,
+  `true` asks it to reason, and unset keeps the template's default. A template may ignore it, and a model under one
+  that does still reasons with `thinking: false`; its reasoning is still split. `await engine.thinkingSwitch()` is
+  `true` when the switch changes the loaded model's prompt.
+- **Chats that never reason.** A chat whose answer is held from its first token has no room to reason: one with
+  a `constraint`, one with a forced call (`toolChoice: "required"` or `{ name }`), and one with `tools` on a
+  `"bare-json"` model under the tool constraint, unless `toolChoice` is `"none"`. Such a chat is rendered with
+  thinking off whatever `thinking` says, and its reply is all `text`. On a model that takes images it is all `text`
+  too, but the prompt is rendered without the switch.
+- **A model that takes images** ignores the switch, in a chat with or without an image: `thinking` is accepted
+  and changes nothing, and `thinkingSwitch()` is `false`. Its replies are split as any other's.
+- What has run: the package's own tests, on a tiny random-weight test model on the wasm tier in headless Chromium,
+  under a template that opens a reasoning block: they check the split and the switch, not a model's reasoning.
+  One real model's reasoning has run in a browser under this version, once (the browser-gate record, entry 199):
+  Nemotron-3-Nano-4B's Q4_K_M file, on the wasm tier in headless Chromium. With `thinking` unset its reasoning and its
+  answer arrived apart; with `thinking: false` there was no reasoning.
+
+A delta's `reasoning`, `thinking` and `thinkingSwitch()` are from caldrix.js 0.44.0, which is not yet published.
+An older caldrix.js leaves a model's reasoning in `text`.
 
 ### Errors
 
@@ -905,7 +946,7 @@ count disagree with the table. Facts recorded from an older commit of a repo ans
 
 Only these runs are recorded (the browser-gate record: entries 5, 8 and 9 in the browser, and for the
 quantized aliases entries 10 and 11 off-browser and entries 12 and 14 in the browser, and for the adapter and
-nf4 repos entry 16 off-browser and entry 17 in the browser, and for `Caldrix.check` entry 20 in the browser, and for the Try page entry 21 in the browser, and for a GGUF file in a repo entry 22, and for `Caldrix.fit` entry 24, and for images entries 59, 60 and 63, and for weights in several memories entries 71 and 72, and for images made by an image model entries 185 and 189); nothing else is claimed.
+nf4 repos entry 16 off-browser and entry 17 in the browser, and for `Caldrix.check` entry 20 in the browser, and for the Try page entry 21 in the browser, and for a GGUF file in a repo entry 22, and for `Caldrix.fit` entry 24, and for images entries 59, 60 and 63, and for weights in several memories entries 71 and 72, and for images made by an image model entries 185 and 189, and for a chat's reasoning entry 199); nothing else is claimed.
 
 - **Model:** SmolLM2-135M-Instruct, one prompt, 8 greedy tokens; the adapter and nf4 repos below add a
   LoRA adapter over it and SmolLM2-360M-Instruct's nf4 repo, on their fixtures' prompt. No other model or prompt.
