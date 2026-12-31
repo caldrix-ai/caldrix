@@ -38,10 +38,12 @@ curl http://localhost:8425/v1/chat/completions \
 ```
 
 ```text
-{"choices":[{"finish_reason":"length","index":0,"message":{"content":"<think>\nOkay, the user is asking for the capital of France. I know","role":"assistant"}}],"created":1792079067,"id":"chatcmpl-1","model":"Qwen/Qwen3-0.6B","object":"chat.completion","usage":{"completion_tokens":16,"prompt_tokens":15,"total_tokens":31}}
+{"choices":[{"finish_reason":"length","index":0,"message":{"content":"","reasoning_content":"Okay, the user is asking for the capital of France. I know","role":"assistant"}}],"created":1798703550,"id":"chatcmpl-1","model":"Qwen/Qwen3-0.6B","object":"chat.completion","usage":{"completion_tokens":16,"prompt_tokens":15,"total_tokens":31}}
 ```
 
-Both were captured on a Linux x86-64 machine on the CPU lane. The model name in a request must be the
+The model reasons before it answers, and here `max_tokens` cut it inside its reasoning, so `content` is empty
+([Reasoning](api.md#reasoning)). Both exchanges were captured on a
+Linux x86-64 machine on the CPU lane. The model name in a request must be the
 name the server answers to: the repo id for an alias or a repo id, the directory's name for a directory,
 or `--served-name`. Ctrl-C stops the server.
 

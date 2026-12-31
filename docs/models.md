@@ -969,9 +969,9 @@ Every other architecture is refused by name. Within those, the import refuses:
   engine gave the 16 greedy tokens of KRAFTON's reference at f32 on one prompt at both of its reasoning-effort steering
   strengths, and `caldrix run --backend cpu` and one `caldrix serve` request gave the same 16 at the default strength,
   the strength `caldrix run`, `/v1/completions` and `/v1/chat/completions` apply. Thinking cannot be turned off through
-  those: `/v1/chat/completions` accepts `chat_template_kwargs` and does not read it, so a request carrying
-  `enable_thinking: false` is rendered with thinking on, and `reasoning_effort` is refused unless absent or `null`
-  ([api.md](api.md)). `/v1/systemone`, without a decider configured, renders each question with thinking off and runs
+  those: a chat request that asks for it, with `reasoning_effort: "none"` or `chat_template_kwargs.enable_thinking: false`,
+  succeeds and is rendered with thinking on, the switch not applied ([api.md](api.md#reasoning)). `/v1/systemone`,
+  without a decider configured, renders each question with thinking off and runs
   it at the thinking-off strength; that path has not been run on this model. No error bound is claimed for it: the
   bounds derived for its operations were not read against the reference on its weights. Every other lane (the browser's
   two tiers included), `--dtype bf16` and `--weight-budget` are refused by name, and so is any other checkpoint with

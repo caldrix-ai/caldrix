@@ -25,6 +25,15 @@ Every caldrix release, newest first. Each release's notes on GitHub are its sect
   template for no thinking when a tool call is forced (`--tool-choice required` or a tool's name), or when the model writes its calls as bare JSON and the tool constraint is on.
   The reply to a `--raw` prompt, or to one given to a model with no chat template, is no longer folded in the
   full-screen view.
+- Breaking: in `caldrix serve`'s chat replies, on a model that writes its reasoning between `<think>` and `</think>`,
+  `content` holds the answer alone. The reasoning is in `reasoning_content`, on the message and on a stream's deltas, and
+  the marks are in neither. A reply the server does not split keeps its text whole in `content`; the page below names the cases.
+  A reply cut inside its reasoning has an empty `content`; a reply with no reasoning, and `/v1/completions`, are as
+  before. A message sent back may carry `reasoning_content` or `reasoning`, which is dropped
+  ([Reasoning](https://caldrix.ai/docs/api#reasoning)).
+- `caldrix serve` takes a chat's thinking switch: `reasoning_effort: "none"`, which was refused, and
+  `chat_template_kwargs.enable_thinking` (`true`, `false` or `null`), which was ignored and is now refused when it is
+  of another type. Where a model or its chat template has no such switch, the request succeeds and nothing changes.
 
 ## [0.3.0] - 2026-11-27
 

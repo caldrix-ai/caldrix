@@ -22,8 +22,11 @@ curl http://localhost:8425/v1/chat/completions \
 ```
 
 ```text
-{"choices":[{"finish_reason":"length","index":0,"message":{"content":"<think>\nOkay, the user is asking for the capital of France. I know","role":"assistant"}}],"created":1792079067,"id":"chatcmpl-1","model":"Qwen/Qwen3-0.6B","object":"chat.completion","usage":{"completion_tokens":16,"prompt_tokens":15,"total_tokens":31}}
+{"choices":[{"finish_reason":"length","index":0,"message":{"content":"","reasoning_content":"Okay, the user is asking for the capital of France. I know","role":"assistant"}}],"created":1798703550,"id":"chatcmpl-1","model":"Qwen/Qwen3-0.6B","object":"chat.completion","usage":{"completion_tokens":16,"prompt_tokens":15,"total_tokens":31}}
 ```
+
+This model reasons before it answers, and 16 tokens ran out inside its reasoning, so `content`, the answer, is empty
+([Reasoning](#reasoning)).
 
 - `model` must be the name the server answers to: for `caldrix serve qwen3-0.6b` that is the repo id,
   `Qwen/Qwen3-0.6B`; for a directory, its name; `--served-name` sets it. Any other name is a `400`.
@@ -52,9 +55,9 @@ curl http://localhost:8425/v1/chat/completions \
   and one request's images are processed one at a time; at most `--queue-depth` more wait, and one past
   that is a `429` (`the image decode queue is full`). An image request never reuses a held or prefix
   prompt row and is never captured by the replay ring.
-- `max_tokens` (or `max_completion_tokens`) caps the answer, at least `1`; without it, generation runs
-  until the end-of-sequence token or until the context is full.
-- `stop` takes one string or up to four, each 1 to 256 bytes.
+- `max_tokens` (or `max_completion_tokens`) caps the reply, its [reasoning](#reasoning) included, at least `1`;
+  without it, generation runs until the end-of-sequence token or until the context is full.
+- `stop` takes one string or up to four, each 1 to 256 bytes, matched on the model's raw text, its reasoning included.
 - `prompt` is refused here; send `messages`.
 
 An image request on a vision server (SmolVLM-256M, `inferno-serve`, CPU lane; the base64 is cut here, and the
@@ -76,18 +79,89 @@ response is as the server sent it):
 ```sh
 curl -N http://localhost:8425/v1/chat/completions \
   -H "Content-Type: application/json" \
-  -d '{"model": "Qwen/Qwen3-0.6B", "messages": [{"role": "user", "content": "What is the capital of France?"}], "max_tokens": 2, "stream": true}'
+  -d '{"model": "Qwen/Qwen3-0.6B", "messages": [{"role": "user", "content": "What is the capital of France?"}], "max_tokens": 512, "stream": true}'
 ```
 
 ```text
-data: {"choices":[{"delta":{"content":"<think>"},"finish_reason":null,"index":0}],"created":1792079068,"id":"chatcmpl-2","model":"Qwen/Qwen3-0.6B","object":"chat.completion.chunk"}
+data: {"choices":[{"delta":{"reasoning_content":"Okay"},"finish_reason":null,"index":0}],"created":1798703574,"id":"chatcmpl-4","model":"Qwen/Qwen3-0.6B","object":"chat.completion.chunk"}
 
-data: {"choices":[{"delta":{"content":"\n"},"finish_reason":null,"index":0}],"created":1792079068,"id":"chatcmpl-2","model":"Qwen/Qwen3-0.6B","object":"chat.completion.chunk"}
+data: {"choices":[{"delta":{"reasoning_content":","},"finish_reason":null,"index":0}],"created":1798703574,"id":"chatcmpl-4","model":"Qwen/Qwen3-0.6B","object":"chat.completion.chunk"}
 
-data: {"choices":[{"delta":{},"finish_reason":"length","index":0}],"created":1792079068,"id":"chatcmpl-2","model":"Qwen/Qwen3-0.6B","object":"chat.completion.chunk"}
+…
+
+data: {"choices":[{"delta":{"reasoning_content":".\n"},"finish_reason":null,"index":0}],"created":1798703574,"id":"chatcmpl-4","model":"Qwen/Qwen3-0.6B","object":"chat.completion.chunk"}
+
+data: {"choices":[{"delta":{"content":"The"},"finish_reason":null,"index":0}],"created":1798703574,"id":"chatcmpl-4","model":"Qwen/Qwen3-0.6B","object":"chat.completion.chunk"}
+
+…
+
+data: {"choices":[{"delta":{"content":"."},"finish_reason":null,"index":0}],"created":1798703574,"id":"chatcmpl-4","model":"Qwen/Qwen3-0.6B","object":"chat.completion.chunk"}
+
+data: {"choices":[{"delta":{},"finish_reason":"stop","index":0}],"created":1798703574,"id":"chatcmpl-4","model":"Qwen/Qwen3-0.6B","object":"chat.completion.chunk"}
 
 data: [DONE]
 ```
+
+The stream is cut here at each `…`; the events shown are as the server sent them. A delta carries
+[`reasoning_content`](#reasoning) or `content`, never both, and the reasoning comes first. With `"return_token_ids": true`
+a token's id is on the chunk that carries its text, and the ids of tokens that gave no text (the reasoning's marks, for
+example) are on the next chunk written, which with tools may be a call's, or on the final one. Without tools, an answer
+token with empty text still gets a chunk of its own, with `"content": ""`.
+
+## Reasoning
+
+In a chat on a model that writes its reasoning between `<think>` and `</think>`, the reply's reasoning is split from its
+answer: `content` holds the answer alone, and `reasoning_content`, beside it, what the model wrote as reasoning first.
+The two marks and the white space directly after each are in neither. A reply the server does not split (the cases are
+below) keeps its text whole in `content`. The request above with `"max_tokens": 512`, room for the answer to finish:
+
+```text
+{"choices":[{"finish_reason":"stop","index":0,"message":{"content":"The capital of France is **Paris**.","reasoning_content":"Okay, the user is asking for the capital of France. I know that France's capital is Paris. But I should make sure I'm not mixing up any other cities. Let me think... Yes, Paris is the capital. I don't recall any other major cities having that status. Maybe the user is a student or someone who's learning about geography, so providing the correct answer is important. I should also mention that Paris is known for its history and culture to add context. No need to add extra information unless necessary. Just confirm the capital once and state it clearly.\n","role":"assistant"}}],"created":1798703553,"id":"chatcmpl-2","model":"Qwen/Qwen3-0.6B","object":"chat.completion","usage":{"completion_tokens":129,"prompt_tokens":15,"total_tokens":144}}
+```
+
+- **When a reply is split.** Its reasoning is what stands before the first `</think>`, when the model's chat template
+  ends the prompt with `<think>`, or when `<think>` is the first thing the model writes, white space aside. Any other
+  reply is all `content`, and has no `reasoning_content` field. A model that marks its reasoning another way is not split,
+  nor is Needle 3, nor a chat the tool constraint holds to a call from its first token (below).
+- **A reply cut inside its reasoning**, by `max_tokens` as in the first example on this page, has `"content": ""`: all it
+  wrote is in `reasoning_content`. Reasoning counts toward `max_tokens`, and `usage` and `token_ids` count and list every
+  generated token, the reasoning and its marks included.
+- **`stop`** is matched on the model's raw text, before the split, so a stop string can end a reply inside its reasoning.
+- **With tools**, a call written inside the reasoning is not a call: it stays in `reasoning_content`. The
+  [tool constraint](#tools), where it is on, holds the reasoning too: a call opening written there on a model that writes
+  its calls as JSON between tags is completed as a well-formed call, and is still not a call. A call whose opening
+  shares one token with `</think>` is not read either: the constraint does not let the model write one, and without the
+  constraint the block stays in `content` and `tool_call_errors` names it.
+- **The next turn.** Send back `content` alone. A message's `reasoning_content` or `reasoning` is accepted and dropped.
+- `/v1/completions` renders no template, and its text is never split.
+
+**Switching it off.** `"reasoning_effort": "none"` asks the model's chat template for an answer without reasoning. The
+same request with it:
+
+```sh
+curl http://localhost:8425/v1/chat/completions \
+  -H "Content-Type: application/json" \
+  -d '{"model": "Qwen/Qwen3-0.6B", "messages": [{"role": "user", "content": "What is the capital of France?"}], "max_tokens": 512, "reasoning_effort": "none"}'
+```
+
+```text
+{"choices":[{"finish_reason":"stop","index":0,"message":{"content":"The capital of France is **Paris**.","role":"assistant"}}],"created":1798703573,"id":"chatcmpl-3","model":"Qwen/Qwen3-0.6B","object":"chat.completion","usage":{"completion_tokens":9,"prompt_tokens":19,"total_tokens":28}}
+```
+
+- `reasoning_effort` absent or `null` leaves the template's default. Any other value is a `400`: `reasoning_effort must be
+  absent, null or "none": this server has no reasoning levels`. On `/v1/completions` even `"none"` is a `400`
+  (`reasoning_effort: only a chat takes it`).
+- `"chat_template_kwargs": {"enable_thinking": …}` sets the same switch: `false` is off, `true` asks for reasoning, and
+  `null` or absent leaves the default. Another type is a `400`
+  (`chat_template_kwargs.enable_thinking must be a boolean`), and so is `true` beside `"reasoning_effort": "none"`. The
+  other keys of `chat_template_kwargs` are ignored, and so is the whole field on `/v1/completions`.
+- **Where the switch has no effect** the request succeeds and is answered as with the switch unset: a chat template that
+  does not read it, a model that takes images, Gemma 4, Raon-1-mini and Needle 3 ([models.md](models.md)). A reply that
+  still holds reasoning is split by the rule above, except Needle 3's, which is never split.
+- A chat whose answer the tool constraint holds from its first token has no room to reason: one with `tool_choice`
+  `"required"` or a named function, or, on a model that writes its calls as bare JSON, any chat with tools unless
+  `tool_choice` is `"none"`. It is rendered with thinking off whatever the request says (where the switch has no effect,
+  as above, the prompt does not change), and its reply is all `content` and calls either way.
 
 ## Tools
 
@@ -139,7 +213,8 @@ One run of `caldrix serve Qwen/Qwen2.5-0.5B-Instruct --backend cpu` answered (as
   on a model that takes images yet`).
 
 The answer's `message` carries the text outside the calls as `content` (`null` when the answer is only
-calls) and the calls as `tool_calls`, each `{"id": "call_0", "type": "function", "function": {"name",
+calls), any [reasoning](#reasoning) as `reasoning_content`, and the calls as `tool_calls`, each
+`{"id": "call_0", "type": "function", "function": {"name",
 "arguments"}}`, `arguments` the call's object as JSON text, its keys in the model's order. `finish_reason`
 is `tool_calls` when at least one call was read and the answer did not end by `max_tokens` (then it stays
 `length`). A block that looked like a call and was not one (a tool that was not declared, arguments that
@@ -171,8 +246,9 @@ the tool constraint does not read; leave "tool_constraint" unset or false to run
 constraint does not read; a call cannot be forced on it, so use "tool_choice": "auto"`; for `strict: true`,
 `tools[0].function.strict: this model writes its calls as function blocks, which the tool constraint does not
 read; drop strict`. One request each to `caldrix serve` on the `cpu` lane, over a Qwen3.5 0.8B Q6_K file and an
-NVIDIA-Nemotron-3-Nano-4B Q4_K_M file with one tool, came back with the call in `tool_calls` (the
-Nemotron answer's `content` held its reasoning and a bare `</think>` before the call); that is not a rate of
+NVIDIA-Nemotron-3-Nano-4B Q4_K_M file with one tool, came back with the call in `tool_calls` (both
+ran before the server split [reasoning](#reasoning): the Nemotron answer's `content` held its reasoning and a bare
+`</think>` before the call); that is not a rate of
 correct calls, and no other model's function block has been read from a real answer.
 
 Streaming, text arrives in content deltas as without tools; each call arrives whole in one chunk,
@@ -517,7 +593,7 @@ only when it is absent, `null` or at the neutral value shown:
 - `logit_bias`: `{}`
 - `parallel_tool_calls`: `true`
 - `response_format`: `{"type": "text"}`
-- `reasoning_effort`: accepted only when absent or `null`
+- `reasoning_effort`: absent or `null` only, but for `"none"` on a chat ([Reasoning](#reasoning))
 
 ## Errors
 
