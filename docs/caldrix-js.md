@@ -591,15 +591,18 @@ decode.
 ## Making an image
 
 `Caldrix.loadImage("dflow-2b")` loads dflow_2b, an image model, into a worker of its own, and `ImageEngine.generate`
-makes an image of a prompt, on the wasm tier alone and with the model's int8 denoiser.
+makes an image of a prompt, on the wasm tier unless a load asks for WebGPU by name (`backend`) and with the model's int8 denoiser.
 
-**The real model has run in one browser: headless Chromium at the desk, from a local hub** (the browser-gate record,
+**The real model has run in one browser, on the wasm tier alone: headless Chromium at the desk, from a local hub** (the browser-gate record,
 entry 189). Its 256×256 image of four steps equals, byte for byte, the one the same modules make at the desk outside a browser; at 512×512 it
 ran once, with nothing to compare the pixels with. The whole path also runs on tiny random-weight test files (arithmetic,
 not a model; entry 185). See [What has run, and where](#what-has-run-and-where).
 
+`backend` on `loadImage` and `checkImage`, and `ImageEngine`'s, `ImageResult`'s and `ImageCheck`'s, are from caldrix.js 0.45.0, which is not yet published.
+
 ```ts
 class ImageEngine {
+  readonly backend: "wasm" | "webgpu";
   generate(prompt: string, opts?: ImageGenerateOptions): Promise<ImageResult>;
   dispose(): Promise<void>;
 }
@@ -607,6 +610,7 @@ class ImageEngine {
 interface ImageLoadOptions {
   offline?: boolean;
   hubBaseUrl?: string;
+  backend?: "auto" | "wasm" | "webgpu";
   threads?: number;
   signal?: AbortSignal;
   assets?: LoadOptions["assets"];
@@ -616,6 +620,7 @@ interface ImageLoadOptions {
 interface ImageCheckOptions {
   size?: `${number}x${number}`;
   promptIds?: number;
+  backend?: "auto" | "wasm" | "webgpu";
   threads?: number;
   hubBaseUrl?: string;
   signal?: AbortSignal;
@@ -642,6 +647,8 @@ interface ImageResult {
   seed: number;
   weights: "int8";
   threads: number;
+  backend: "wasm" | "webgpu";
+  adapter?: string;
 }
 
 interface ImageCheck {
@@ -652,6 +659,7 @@ interface ImageCheck {
   size: { width: number; height: number };
   defaulted: boolean;
   promptIds: number;
+  backend: "wasm" | "webgpu";
   threads: number;
   stages: { stage: string; bytes: number }[];
   download: { files: number; bytes: number; kept: number };
@@ -676,17 +684,32 @@ type ImageCheckResult = ImageCheck | { ok: false; kind: Kind; message: string };
   model's three parts: the denoiser (Apache-2.0), the text encoder (Gemma Terms of Use) and the decoder's weights (DINOv3
   License). `loadImage` asks for no acknowledgement: showing them is the page's decision.
 - **Refusals** carry a `kind`: `request` for an option out of range or a call the engine cannot take now, `fit` for an
-  image that does not fit one 32-bit memory per stage, `digest` for a file that is not the pinned one, `validate` for one
+  image that does not fit: one 32-bit memory per stage on the wasm tier, this adapter's limits on the WebGPU one; `digest` for a file that is not the pinned one, `validate` for one
   that is malformed, `fetch` for a download that failed, was aborted or did not fit the site's storage, and `backend` for
-  what the browser lacks or a worker that failed.
+  what the browser lacks (a usable WebGPU adapter for `backend: "webgpu"` among it) or a worker that failed.
 - Checks on one page run one after another, and a check waits for a load until the load is done with the config files,
   not for its weights. Two loads of the same model at once take turns on the config files alone: the later may then be
   refused (`backend`), as a second engine is. Neither is another tab, whose check or load may be refused the same way.
 - **`generate`** resolves with the pixels (`rgba`), the same image as a PNG file (`png`), the size used and the
-  options the run took. The default size is 512×512 (`defaulted` says it was taken), `steps` defaults to 50 and
+  options the run took. The default size is 512×512 on the wasm tier (`defaulted` says it was taken), `steps` defaults to 50 and
   `guidance` to 2.5; without a `seed` one is drawn, and the result says which. One image at a time per engine: a second while one runs is refused (`request`). Aborting
   `signal` stops it after the step under way and rejects with `request`; the engine then takes the next.
   `ImageResult.threads` says how many threads it ran on.
+- **`backend`**, an option of `loadImage` and `checkImage`, is where the model runs: `"wasm"`; `"auto"` (the default),
+  which is the wasm tier in this version whatever the browser has; or `"webgpu"`, asked for by name, which runs it on the
+  engine worker's own WebGPU device. A `"webgpu"` load that cannot be had is refused and never run on the wasm tier
+  instead: `backend` on a page with no usable adapter, on an adapter the browser reports as a software one and when the
+  device does not open, `fit` when a 256×256 image is past the adapter's limits. Each image is then fitted at its
+  own size before a weight is read (`fit`), and `generate` with no `size` asks for that tier's default, 832×1216. **So a
+  load can succeed, the whole model downloaded, and an image then be refused (`fit`)**: under WebGPU's default limits
+  832×1216 and 512×512 both are. Before `loadImage`, call `checkImage` with `backend: "webgpu"` and the size you want; it
+  fetches the config files alone. A check reads the page's adapter and does not open the worker's device, so a browser
+  whose workers have no WebGPU can pass the check and be refused at the load (`backend`), before anything is fetched. 1024×1024 is refused on this tier too. An image runs on one thread there whatever
+  `threads` was asked, and its bytes may differ from the wasm tier's. A device that fails or is lost during an image
+  rejects that image (`backend`), and the next `generate` opens a new device; when none opens, the engine ends and the
+  error says to load the model again. A device that takes over two minutes to open, or to answer one step, counts as failed. `ImageEngine.backend` says which tier the engine runs on, `ImageCheck.backend` and `ImageResult.backend` which it was, and
+  `ImageResult.adapter`, on `"webgpu"` alone, names the adapter. No image has been made with it on a real GPU, and the
+  real model has not run on it in any browser (see what has run, below).
 - **`threads`**, an option of `loadImage`: on a cross-origin isolated page an image runs on as many threads as the
   browser reports cores, at most 8, unless `threads` gives a count (1 to 64); `threads: 1` turns threads off. On any
   other page it runs on one, whatever was asked. Threads need a shared memory: where the browser refuses it, an image
@@ -946,7 +969,7 @@ count disagree with the table. Facts recorded from an older commit of a repo ans
 
 Only these runs are recorded (the browser-gate record: entries 5, 8 and 9 in the browser, and for the
 quantized aliases entries 10 and 11 off-browser and entries 12 and 14 in the browser, and for the adapter and
-nf4 repos entry 16 off-browser and entry 17 in the browser, and for `Caldrix.check` entry 20 in the browser, and for the Try page entry 21 in the browser, and for a GGUF file in a repo entry 22, and for `Caldrix.fit` entry 24, and for images entries 59, 60 and 63, and for weights in several memories entries 71 and 72, and for images made by an image model entries 185 and 189, and for a chat's reasoning entry 199); nothing else is claimed.
+nf4 repos entry 16 off-browser and entry 17 in the browser, and for `Caldrix.check` entry 20 in the browser, and for the Try page entry 21 in the browser, and for a GGUF file in a repo entry 22, and for `Caldrix.fit` entry 24, and for images entries 59, 60 and 63, and for weights in several memories entries 71 and 72, and for images made by an image model entries 185, 189 and 200, and for a chat's reasoning entry 199); nothing else is claimed.
 
 - **Model:** SmolLM2-135M-Instruct, one prompt, 8 greedy tokens; the adapter and nf4 repos below add a
   LoRA adapter over it and SmolLM2-360M-Instruct's nf4 repo, on their fixtures' prompt. No other model or prompt.
@@ -973,7 +996,7 @@ nf4 repos entry 16 off-browser and entry 17 in the browser, and for `Caldrix.che
 - `Caldrix.fit`: in headless Chromium against the loopback hub's tiny fixtures, on the wasm tier and on the WebGPU tier on Dawn/SwiftShader, a CPU: the committed facts of the hub's Q8_0 file and of its long-context copy answered `ok` with the tier, and the `maxContext` and `contextClamp` a load of that file reported in `doctor()`, with no request to the hub; the facts with one tensor's type changed to one this build lacks answered `architecture` naming it; off-browser, the fit from facts equals the fit from the header on every tiny fixture (entry 24).
 - images on the WebAssembly tier (the browser-gate record, entries 59 and 60), in headless Chromium on Linux. SmolVLM-256M-Instruct's browser check ran on a test build of the browser host that admitted the model ahead of this version. Its first run stopped where a JPEG's image rows, from the package's own decode of the file, were further from transformers' than the check's bound allows (entry 59). The owner then amended the JPEG check to hold to that bound the rows of the reference's own decode of the file, the real file's tokens still checked, and the second run passed (entry 60): on the test page at f32, four low-detail images, the reference decode and a 13-tile high-detail image gave transformers' tokens, with every checked tile's image rows within the bound, in tile order; at bf16, two low-detail images gave transformers' tokens; through `Caldrix.load` in its worker, the four low-detail images and a `Uint8Array` gave the test page's tokens. On the build the package ships: a tiny test vision model through `Caldrix.load` on the WebAssembly tier, token-exact to transformers' tokens at both details, with tile progress, a `Uint8Array` image, a mirrored image giving other tokens, a second turn, a cancel during the tiles and the request refusals (its tokens do not show the order of the tiles or of the rows within one), and the same model on the WebGPU tier on Dawn/SwiftShader, a CPU, token-exact at both details, `backend: "auto"` serving it there.
 - images on the WebGPU tier (the browser-gate record, entry 63), on the operator's Apple M1 Max in Playwright's full Chromium (new headless mode), on the Mac's own adapter, vendor `apple`, architecture `metal-3`. SmolVLM-256M-Instruct's browser check ran on a test build of the browser host that admitted the model on WebGPU ahead of this version; the version that ships it differs from that build in where the admission comes from. At f32 weight storage, checked: in the test worker three low-detail images, the reference's decode of the JPEG and a 13-tile high-detail image gave transformers' tokens, with every checked tile's image rows within the check's bound, and a WebP was refused by name; through `Caldrix.load` the three low-detail images and a `Uint8Array` gave the test worker's tokens, a call aborted at tile 2 of 13 ended with one `abort` delta, and the engine was usable after. At f16 weight storage the `Caldrix.load` cases ran as a diagnostic: their tokens were recorded, not compared.
-- images made by an image model (the browser-gate record, entry 185): in headless Chromium on Linux, at the desk, against the loopback hub. On tiny random-weight test files (arithmetic, not a model), `Caldrix.loadImage` and `generate` gave three images equal, pixels and PNG byte for byte, to the ones the desk makes outside a browser, on 1, 2 and 4 threads; a second visit fetched no model file; a cancelled image, a disposed engine and a second engine on the same files behaved as described above; and a hub that served a changed byte, a short file or a whole file for a range was refused by kind, with nothing of the refused file kept. With the real dflow_2b's config files and no weight, `Caldrix.checkImage` gave the desk's memory figures at 256×256 and at the default 512×512, and refused a larger size and an overlong prompt as `fit`. The real model's weights then ran there too (entry 189): a first visit fetched what it keeps of the model's ten files from the loopback hub and a second visit nothing, and one prompt's 256×256 image of four steps equalled, pixels and PNG byte for byte, the one the same modules make at the desk outside a browser, on one thread and twice on four; one 512×512 image of four steps on four threads came back, with no reference for its pixels. Not run: a download from the real Hub, the default 50 steps, any other prompt or seed on the real model, any other browser, the WebGPU tier, a page in a second tab, a browser that refuses the shared memory threads need or is out of storage for the site (stand-ins did both), an image under a bundler. No speed and no memory use is claimed.
+- images made by an image model (the browser-gate record, entry 185): in headless Chromium on Linux, at the desk, against the loopback hub. On tiny random-weight test files (arithmetic, not a model), `Caldrix.loadImage` and `generate` gave three images equal, pixels and PNG byte for byte, to the ones the desk makes outside a browser, on 1, 2 and 4 threads; a second visit fetched no model file; a cancelled image, a disposed engine and a second engine on the same files behaved as described above; and a hub that served a changed byte, a short file or a whole file for a range was refused by kind, with nothing of the refused file kept. With the real dflow_2b's config files and no weight, `Caldrix.checkImage` gave the desk's memory figures at 256×256 and at the default 512×512, and refused a larger size and an overlong prompt as `fit`. The real model's weights then ran there too (entry 189): a first visit fetched what it keeps of the model's ten files from the loopback hub and a second visit nothing, and one prompt's 256×256 image of four steps equalled, pixels and PNG byte for byte, the one the same modules make at the desk outside a browser, on one thread and twice on four; one 512×512 image of four steps on four threads came back, with no reference for its pixels. On the WebGPU tier, asked for by name (entry 200), the same tiny files made images on that Chromium's software adapter (SwiftShader, a CPU and not a GPU); the package refuses a software adapter for images, so the test hid that it is one. There a lost device failed its image and the next image ran on a new device, and a cancel and a dispose ended a run. With the real model's config files and no weight, `Caldrix.checkImage` answered for 256×256, 512×512 and 832×1216 under three sets of adapter limits the test stated, as the desk computes them. Not run: an image on a real GPU, the real model on the WebGPU tier, a download from the real Hub, the default 50 steps, any other prompt or seed on the real model, any other browser, a page in a second tab, a browser that refuses the shared memory threads need or is out of storage for the site (stand-ins did both), an image under a bundler. No speed and no memory use is claimed.
 - **Not run:** images on any other WebGPU adapter, browser or device, or at f16 weight storage as a checked form; `backend: "auto"` on a real vision model; a multi-tile image of a real model through `Caldrix.load`; any other high-detail image or a bf16 high-detail image; any real GGUF repo by id in a browser; Llama 3.2 or any model with a 128k vocabulary in a browser; a 2D-grid dispatch on a real adapter (the WebGPU row kernels past the grid dimension limit ran on lavapipe only); the WebGPU heap clamp in a browser; any other WebGPU adapter or GPU; the WebAssembly tier in a headed browser;
   the scalar (non-SIMD) wasm build in a
   browser; real-Hub digest behaviour (the runs used a loopback Hub stand-in); a real Hub listing for a repo id

@@ -84,7 +84,7 @@ Whistle, Cactus Compute's speech-to-text model, turns a WAV clip into text on th
 `caldrix run --audio`, from its one `.cact` file, named by its Hub reference or its path ([A Whistle file](#a-whistle-file)).
 FLUX.2 klein 4B, an image pipeline, makes images
 from a prompt on the `cpu` and `metal` lanes ([Image pipelines](#image-pipelines)), and dflow_2b, an image model,
-on the `cpu` lane alone and, through caldrix.js, on the browser's wasm tier ([dflow_2b](#dflow_2b)).
+on the `cpu` lane alone and, through caldrix.js, in a browser ([dflow_2b](#dflow_2b)).
 
 ## Aliases
 
@@ -194,8 +194,9 @@ No other file of either repo is fetched, and no code in them is run. It is not a
 `caldrix run` makes one PNG from a prompt with it ([run.md](run.md#generating-an-image-with-dflow_2b)) and
 `caldrix serve` serves it ([serve.md](serve.md#dflow_2b)), on the `cpu` lane alone: every other lane refuses it by
 name, as do `caldrix pool`, tunix and rankix. In a browser, `Caldrix.loadImage` runs it on the wasm tier, with its 8-bit
-denoiser weights, from caldrix.js 0.43.0 on ([caldrix-js.md](caldrix-js.md#making-an-image));
-the WebGPU tier does not run it.
+denoiser weights, from caldrix.js 0.43.0 on ([caldrix-js.md](caldrix-js.md#making-an-image)). A load can ask for the
+browser's WebGPU tier by name (`backend: "webgpu"`) from caldrix.js 0.45.0, which is not yet published; that tier has run on
+tiny test files alone, on a software adapter, and never with the real model or on a GPU.
 
 Its three parts carry three licences, as its repos state them. `caldrix` prints them when it first downloads the
 model, and `caldrix models info dflow-2b` names them with their links:
@@ -210,7 +211,7 @@ Read them before you use the model: the Gemma terms and the DINOv3 License each 
 
 Its limits are the engine's: a size whose sides are multiples of 16, each at most 4096, with `(W/16)·(H/16)` at most
 4096 (`1024x1024` is the largest square), by default `512x512` on the
-`cpu` lane (`832x1216` would be a GPU lane's, and no GPU lane runs it); 1 to 1000 steps, by default 50; a guidance
+`cpu` lane (`832x1216` is the default of the browser's WebGPU tier and would be a GPU lane's, and no GPU lane runs it); 1 to 1000 steps, by default 50; a guidance
 scale from 0 to 30, by default 2.5; a prompt of at most 6,144 tokens. Its memory is checked before any download,
 the largest stage held at f32 plus a fixed overhead, 8.45 GiB for the pinned files (under `--weights int8` the
 denoiser's stage is twice `model.safetensors` less three times `model_int8.safetensors`); that is a lower bound, and
@@ -223,7 +224,7 @@ steps have run once at the desk through `caldrix run`, beside the reference's mo
 two images differ in 520 of 786,432 bytes, each by one level), and `caldrix serve dflow-2b` answered two 256×256
 four-step requests; no other size or step count has run on the real weights on the `cpu` lane. In the browser, in one
 headless Chromium at the desk, the real weights have made 256×256 images at one and four steps and one 512×512 image at
-four steps ([what has run, and where](caldrix-js.md#what-has-run-and-where)). Nothing about image quality or speed is
+four steps on the wasm tier ([what has run, and where](caldrix-js.md#what-has-run-and-where)). Nothing about image quality or speed is
 claimed.
 
 ## Ollama tags
