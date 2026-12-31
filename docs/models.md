@@ -80,8 +80,9 @@ on the same machine: the published set gave the reference's 16 greedy tokens, to
 ([Qwen4 in the browser](#what-the-import-refuses)). The WebGPU tier refuses it.
 Needle 3 (`NeedleForToolCalling`), Cactus Compute's tool-calling model, runs on the `cpu` lane alone from its one
 `.cact` file, named by its Hub reference or its path ([A Needle 3 file](#a-needle-3-file)).
-Whistle, Cactus Compute's speech-to-text model, turns a WAV clip into text on the `cpu` lane alone, through
-`caldrix run --audio`, from its one `.cact` file, named by its Hub reference or its path ([A Whistle file](#a-whistle-file)).
+Whistle, Cactus Compute's speech-to-text model, turns a WAV clip into text on the `cpu` lane alone, from its
+one `.cact` file: through `caldrix run --audio`, by its Hub reference or its path, and through `caldrix serve`, by its path
+([A Whistle file](#a-whistle-file)).
 FLUX.2 klein 4B, an image pipeline, makes images
 from a prompt on the `cpu` and `metal` lanes ([Image pipelines](#image-pipelines)), and dflow_2b, an image model,
 on the `cpu` lane alone and, through caldrix.js, in a browser ([dflow_2b](#dflow_2b)).
@@ -643,13 +644,17 @@ without such a description, it cannot say any of this. The reference needs no de
 The clip is a mono 16 kHz WAV file of 16-bit PCM or 32-bit float samples, at most 30 seconds;
 [run.md](run.md#turning-a-clip-into-text) has the rest of the clip's rules, the flags and the output.
 
+`caldrix serve ./whistle.cact` answers `POST /v1/audio/transcriptions` for a file on this machine
+([serve.md](serve.md#transcription)); it does not take the Hub reference yet.
+
 It runs on the `cpu` lane alone (`auto` takes it there, and `--backend cpu` names it), resident, at the f32 plan, one
-clip a run, greedy. What ran, at the desk on one `x86-64-v3` machine: ten clips. Four are English, a recording of 6.5
+clip a run or a request, greedy. What ran, at the desk on one `x86-64-v3` machine: ten clips. Four are English, a recording of 6.5
 seconds, two cuts of it and a recording of 29.1 seconds; the other six are one recording each in German, French, Spanish,
 Italian, Dutch and Polish, of 7.5 to 14.5 seconds. On each, the engine gave our reference's tokens, language and text,
 and so did `caldrix run` by the file's path, from the clip as 32-bit float and as 16-bit PCM. By the Hub reference
 `caldrix run --json` gave the same for the first English recording and its two cuts, as 32-bit float, in all three forms,
-the pinned revision also offline from the kept file, with one download.
+the pinned revision also offline from the kept file, with one download. `caldrix serve`, by the file's path, gave the same
+language and text for all ten clips in both encodings.
 
 That says the engine computes what our reference does. It does not say how accurate the model is: one recording a
 language measures nothing of that, the texts differ from what was said in places, and no accuracy or speed is claimed.
@@ -660,7 +665,7 @@ the Hub reference, and a clip that fills the model's 320 positions before its te
 The quantized weights stay as stored (2- and 4-bit codebook rows), but for two small matrices of the layers that first
 read the sound, which are expanded at load.
 
-Refused, by name: a run without `--audio`; `caldrix serve` and `caldrix pool`; every other lane, the browser's two
+Refused, by name: a run without `--audio`; `caldrix serve` by a Hub reference; `caldrix pool`; every other lane, the browser's two
 tiers included; `tunix` and `rankix`; `--dtype bf16`; `--weight-budget`; any sampling setting; a context past the model's 320
 positions; and a `.cact` file made by the publisher's own build command, whose weights are stored at other
 widths than the published file's.

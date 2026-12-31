@@ -263,6 +263,56 @@ byte for byte equal to the one `caldrix run ... --seed 0` wrote. That is the one
 a second request, requests at once and the 429 have not run against the real model, and no one has listened to
 the audio.
 
+## Transcription
+
+`caldrix serve` on a Whistle file, Cactus Compute's speech-to-text model ([models.md](models.md#a-whistle-file)), serves
+`POST /v1/audio/transcriptions` instead of the text endpoints: one clip a request, turned into text, on the `cpu` lane at
+f32 only. It takes a file on this machine:
+
+```sh
+caldrix serve ./whistle.cact
+```
+
+A Hub reference (`caldrix serve Cactus-Compute/whistle`) is not served yet and is refused by name; `caldrix run --audio`
+takes one ([run.md](run.md#turning-a-clip-into-text)).
+
+```sh
+curl http://127.0.0.1:8425/v1/audio/transcriptions \
+  -F model=whistle.cact \
+  -F file=@clip.wav
+```
+
+```text
+{"text":"<the transcript>"}
+```
+
+- **The clip** is a mono 16 kHz WAV file, 16-bit PCM or 32-bit float, of 400 samples to 30 seconds, as for
+  `caldrix run --audio`. Any other file is a `400` that says what was found; nothing is resampled or mixed.
+- **`model` must equal the served name**, the one `GET /v1/models` lists: the file's name, or what `--served-name` gives.
+- **The answer** is JSON with the text alone, the text as plain text (`response_format=text`), or JSON with the language and
+  the clip's length too (`response_format=verbose_json`). The fields, the limits, the errors and the differences from
+  OpenAI's endpoint are in [api.md](api.md#post-v1audiotranscriptions).
+- **One clip is transcribed at a time.** At most `--queue-depth` more wait for the engine, and two uploads are read at once
+  while others wait; past that a request gets `429`. An upload from which no byte arrives for 30 seconds, or that has not
+  ended 300 seconds after the server began to read it, gets `408` and its connection is closed.
+- **A clip of a new length compiles before it runs**; the next clip of the same length does not.
+- **Flags.** `--host`, `--port`, `--queue-depth`, `--served-name`, `--threads`, `--cpu-isa` and `--dtype f32` are taken. The
+  context is the model's own (320 positions for the published file), and `--ctx` with any other value is refused. So are,
+  by name and before a weight is read, every other lane, `--dtype bf16`, a draft model, the sampling flags,
+  `--weight-budget`, `--max-batch 8`, `--telemetry-log` and `--admin`.
+- `/v1/models`, `/healthz` and `/health` answer as on the other servers. A `POST` to `/v1/chat/completions`, `/v1/completions`,
+  `/v1/images/generations`, `/v1/audio/speech` or `/v1/audio/translations` answers `400` naming
+  `POST /v1/audio/transcriptions`. There is no `/metrics`.
+- The log has each clip's size and samples, the token count, how it ended and the time, never the text, the language or
+  the file's name.
+- There is no authentication and no TLS ([Binding and proxies](#binding-and-proxies)).
+
+What has run, at the desk on one `x86-64-v3` machine: one server on the published `whistle.cact`, sent 23 requests one after
+another. They were ten clips, each as 32-bit float and as 16-bit PCM with `verbose_json`, then the longest, the shortest and
+the longest again in the default form. Every answer had our reference's text, and with `verbose_json` its language.
+`response_format=text` and the refusals have run in tests on a tiny generated model, the `429` and the uploads ended for their time in
+tests with a stand-in for the engine, and none of these on the published file. No accuracy or speed is claimed.
+
 ## Binding and proxies
 
 The server listens on `127.0.0.1`, so only this machine can reach it. `--host 0.0.0.0` (or any address

@@ -2,7 +2,8 @@
 
 `caldrix serve` speaks the OpenAI Chat Completions and Completions APIs on `http://localhost:8425`, with
 no API key, and serves one model; on an image pipeline it serves the Images API's generations endpoint
-instead ([`POST /v1/images/generations`](#post-v1imagesgenerations)). Generation is greedy unless a request, or the server's flags, asks for
+instead ([`POST /v1/images/generations`](#post-v1imagesgenerations)), and on a Whistle file the Audio API's transcriptions
+endpoint ([`POST /v1/audio/transcriptions`](#post-v1audiotranscriptions)). Generation is greedy unless a request, or the server's flags, asks for
 [sampling](#sampling); a feature field the server does not implement is refused with a `400` that names
 it, never ignored.
 
@@ -384,6 +385,61 @@ releases every stage. A request whose client goes while it is being generated is
 (a step itself is not cut short) and the server takes the next request. Two requests have been sent to this endpoint on the real weights, at 256×256 and four steps, and none at the defaults ([run.md](run.md#generating-an-image-with-dflow_2b)
 says what has run); no image quality or speed is claimed.
 
+## `POST /v1/audio/transcriptions`
+
+A server started on a Whistle file on this machine (`caldrix serve ./whistle.cact`;
+[serve.md](serve.md#transcription)) serves this endpoint, `GET /v1/models` and `/healthz`. A `POST` to `/v1/chat/completions`,
+`/v1/completions`, `/v1/images/generations`, `/v1/audio/speech` or `/v1/audio/translations` answers `400` naming this
+endpoint, which turns one clip into text on the CPU lane. The request is OpenAI's multipart form:
+
+```sh
+curl http://127.0.0.1:8425/v1/audio/transcriptions \
+  -F model=whistle.cact \
+  -F response_format=verbose_json \
+  -F file=@clip.wav
+```
+
+```text
+{"duration":<seconds>,"language":"<two-letter tag>","task":"transcribe","text":"<the transcript>"}
+```
+
+| Field | Accepted |
+| --- | --- |
+| `file` | required: a mono 16 kHz WAV file, 16-bit PCM or 32-bit float, of 400 samples to 30 seconds, at most 2,968,576 bytes; its file name and content type are not read |
+| `model` | required: the name the server answers to (the file's name, or `--served-name`) |
+| `response_format` | `json` (the default), `text` or `verbose_json` |
+| `temperature` | `0`: the model is greedy |
+
+`json` answers `{"text": ...}` and `text` the transcript alone, as `text/plain; charset=utf-8`. Every `200` has the header
+`x-inferno-finish`: `stop`, or `length` when the model's context filled before the text ended; and
+`x-content-type-options: nosniff`. The transcript is sent as the model
+wrote it, so strip control characters before printing it to a terminal.
+
+Every other field is refused by name with a `400`, never ignored. A field other than `file` holds at most 256 bytes, none may be
+given twice, and the whole body is at most 4 MiB. Keep each part's headers, and anything before
+the first part, well under 16,384 bytes: a form that passes that can be refused.
+
+The differences from OpenAI's endpoint:
+
+- `language` is refused: the model picks the language itself. `prompt`, `timestamp_granularities[]`, `stream`, `include[]` and
+  `chunking_strategy` are refused too: there are no timestamps and no streaming.
+- WAV alone is read, in the one form above.
+- `srt`, `vtt` and every other `response_format` are refused.
+- `verbose_json`'s `language` is a two-letter tag (`en`), not a language's English name, and there is no `segments` or
+  `words`.
+- `/v1/audio/translations` answers `400`.
+
+| Status | When |
+| --- | --- |
+| `400` | a body that is not a multipart form, a field that is missing, unknown, refused, over its limit or given twice, another model's name, or a clip the server does not read |
+| `408` | no byte of the upload arrived for 30 seconds, or the upload had not ended 300 seconds after the server began to read it; the connection is closed |
+| `413` | the body is over 4 MiB |
+| `429` | the request queue is full |
+| `500` | the engine failed on this clip; the reason is in the server's log alone, and the model is loaded again before the next clip |
+| `503` | the model did not load again after a failure |
+
+What has run is in [serve.md](serve.md#transcription).
+
 ## `GET /v1/models`
 
 The one model this server serves:
@@ -603,6 +659,7 @@ naming the field at fault.
 | Status | When |
 | --- | --- |
 | `400` | a malformed request, an unknown model, a prompt too long for the context, a field the server does not implement (named in the body), or an image request's field or size the server refuses |
+| `408` | on a transcription server, the upload stalled or took too long ([above](#post-v1audiotranscriptions)) |
 | `413` | the request body is over 4 MiB, or over 32 MiB on a server whose model has a vision tower |
 | `429` | the request queue is full (`--queue-depth`), or, on a server whose model has a vision tower, the image decode queue is full (also `--queue-depth`) |
 | `500` | the engine failed during the request; on a streamed request the `200` has already been sent, so the failure arrives instead as a server-sent event carrying the same error object |
