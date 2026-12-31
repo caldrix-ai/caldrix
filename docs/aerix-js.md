@@ -140,7 +140,7 @@ interface Tool extends Readonly<ToolDef<any>> {
 
 ```ts
 /** Why a run ended without a final. */
-type EndReason = "turns" | "retries" | "abort" | "error";
+type EndReason = "turns" | "retries" | "abort" | "error" | "unanswered";
 
 /** One tool call of a turn. */
 interface Call {
@@ -152,6 +152,7 @@ interface Call {
 /** One event of a run. Every run ends with exactly one `final` or `end`. */
 type AgentEvent =
   | { type: "text"; text: string }
+  | { type: "reasoning"; text: string }
   | { type: "usage"; promptTokens: number; completionTokens: number }
   | { type: "turn"; turn: number; thought?: string; calls: Call[] }
   | { type: "call"; id: string; tool: string; input: Record<string, unknown> }
@@ -162,14 +163,19 @@ type AgentEvent =
 ```
 
 - `{ type: "text", text }`: raw streamed model text.
+- `{ type: "reasoning", text }`: the model's streamed reasoning, where the model gives it apart from its
+  text (a delta's `reasoning`); it is not part of the answer and is never stored.
 - `{ type: "usage", promptTokens, completionTokens }`: one per generation.
 - `{ type: "turn", turn, thought?, calls }`, then per call `{ type: "call", id, tool, input }` and
   `{ type: "result", id, tool, text, error }`.
 - `{ type: "retry", turn, reason }`: a cut or bad turn is asked again.
 - Exactly one ending: `{ type: "final", text, thought? }` (a text turn's final has no `thought`), or
   `{ type: "end", reason, message? }`
-  where `reason` is `"turns"`, `"retries"`, `"abort"` or `"error"` (an engine failure or a throwing
-  hook, with its message). An engine failure is this event, never a throw.
+  where `reason` is `"turns"`, `"retries"`, `"abort"`, `"error"` (an engine failure or a throwing
+  hook, with its message) or `"unanswered"` (the model reasoned and stopped before answering, by
+  `maxTokens` say; the turn is not retried). An engine failure is this event, never a throw.
+
+The `reasoning` event and the `unanswered` reason come with the next release of aerix.js, which is not yet published.
 
 ## Options
 
@@ -278,9 +284,8 @@ or has `arguments` that are not an object, makes the turn bad, and so does a `</
 `<tool_call>` before it; a bad turn is asked again as a retry.
 An answer cut by `maxTokens` is delivered as it stands; a reply cut inside a call block is dropped and
 asked again, shorter. The tags are fixed, so with tools present an answer that quotes `<tool_call>` is a
-bad turn. An agent with no tools reads no call blocks: every reply is the answer as written. Text a
-model writes before its answer (its reasoning, where a model prints it) is part of the reply and is not
-removed.
+bad turn. An agent with no tools reads no call blocks: every reply is the answer as written. Reasoning
+that the model gives as part of its text is part of the reply and is not removed.
 
 **JSON turns** (`turns: "json"`). Every turn is one JSON object, either
 `{"calls":[{"tool":"…","input":{…}}]}` or `{"final":"…"}`, with an optional `thought`; it is the same
@@ -293,6 +298,24 @@ dropped and asked again, shorter, as a retry.
 At most 8 calls of one turn are kept, a `thought` is cut at 600 characters, and calls run in order,
 one at a time; this holds for every kind of turn. On text and JSON turns each result goes back to the
 model as a user message headed `[<tool> c<n>]`.
+
+Reasoning that the model gives apart from its text is passed on as `reasoning` events. It is in no
+message and no `thought`, and no call is read from it. A turn that is constrained from its first token
+gives none: caldrix.js renders such a chat with thinking off, where its template has the switch, and
+returns the reply as text alone. That is JSON turns as aerix.js runs them by default (with `constrain:
+false` they can reason), any turn your own `Model` constrains, and native turns on a model whose tool
+constraint holds the reply from its first token. `generation.thinking` is caldrix.js's switch for
+reasoning; aerix.js passes it on unchanged and sets none itself.
+
+Reasoning counts toward `maxTokens`, so a small limit can stop a model before it answers. A run ends with
+`unanswered` when a generation finishes with reasoning, no text, no tool call and no tool-call error
+(`toolCallErrors`); white space alone counts as no text, and as no reasoning. A reply with reasoning and
+only a tool-call error is a bad turn and is retried, as is an empty reply with no reasoning; a run that
+was aborted ends with `abort`. After `unanswered` the prompt stays in `agent.messages` and nothing is stored
+for the reply, so sending the prompt again on the same agent would put it there twice: to try again with a
+larger `limits.maxTokens`, which is set when an agent is built, make a new `Agent` whose `history` is
+`agent.messages` without the system message and without that prompt and whatever follows it, and run the
+prompt on that one.
 
 The three kinds of turn have not been measured against each other on any model; nothing here says
 which a model follows better, or that a model calls a tool more often on the native path.
