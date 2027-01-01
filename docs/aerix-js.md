@@ -6,7 +6,7 @@ itself: you load a model with caldrix.js and hand its `Engine` to an `Agent`. Th
 for one turn at a time, runs the tools the turn calls, and feeds the results back until the model
 answers with a final or a limit is reached.
 
-`@caldrix-ai/caldrix` is a peer dependency (`^0.41.0 || ^0.42.0 || ^0.43.0 || ^0.44.0 || ^0.45.0`, from the first caldrix.js whose constraint reads `minItems`, which the turn schema uses).
+`@caldrix-ai/caldrix` is a peer dependency (`^0.41.0 || ^0.42.0 || ^0.43.0 || ^0.44.0 || ^0.45.0 || ^0.46.0`, from the first caldrix.js whose constraint reads `minItems`, which the turn schema uses).
 The newest part of that range comes with the next release of aerix.js, which is not yet published.
 
 ## Install and quick start
