@@ -162,7 +162,7 @@ Generation is greedy unless a sampling option is set. Aborting the `signal` ends
 the reading ends the call when the current step ends, with one `done` delta that has no `token` and
 `usage.completionTokens` 0; nothing read before the abort is reused, nor the context the call before it
 left, so the next call reads its whole prompt. Two kinds of prompt are not read in steps: a chat on a model that
-takes images, even one with no image in it, and any prompt on a model whose experts are read on demand. The steps are from caldrix.js 0.46.0, which is not yet published.
+takes images, even one with no image in it, and any prompt on a model whose experts are read on demand. The steps are from caldrix.js 0.46.0 on.
 An older caldrix.js reads the whole prompt before it sees the abort. `constraint` limits what the model may write, on both tiers: `json` takes a
 JSON Schema subset and `oneOf` a list of strings, and a schema outside the subset is refused with
 `kind: "request"`; the package README's "Constrained decoding" section states the subset and what has
