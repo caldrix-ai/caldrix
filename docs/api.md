@@ -39,7 +39,7 @@ This model reasons before it answers, and 16 tokens ran out inside its reasoning
   and `{"type": "image_url", "image_url": {"url": …, "detail": …}}`; text parts are joined with a newline
   before the template. A part of another type or a malformed one is a `400` naming it
   (`messages[i].content[j]`). Image parts are taken only by a model with a vision tower (`smolvlm-256m`, on
-  the `cpu`, `hip` (not on an RX 7900 XTX) and `metal` lanes, and in the browser on both tiers from caldrix.js 0.16.0, [serve.md](serve.md#a-vision-model)); on a text model an image part is a `400` at `messages[i].content[j]`, "this model takes
+  the `cpu`, `hip` (not on an RX 7900 XTX) and `metal` lanes, and in the browser on both tiers from caldrix.js 0.16.0, [serve.md](serve.md#a-vision-model); and a Qwen3.5 checkpoint served with `--vision` on the `cpu` lane, [serve.md](serve.md#qwen35-with---vision)); on a text model an image part is a `400` at `messages[i].content[j]`, "this model takes
   text only". Typing `<image>` into a text part is a `400` naming `image placeholder count`.
 - An image URL must be `data:image/png;base64,…` or `data:image/jpeg;base64,…` (`image/jpg` is a spelling
   of it). The bytes must carry the signature of the type named. `image/gif` and remote URLs are refused;

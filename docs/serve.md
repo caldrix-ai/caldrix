@@ -94,6 +94,7 @@ download starts.
 | `--weights bf16\|int8` | dflow_2b only, `cpu` lane: which denoiser weights the server reads for every request; `int8` needs `model_int8.safetensors` beside `model.safetensors` (1.9 GB more to fetch) ([dflow_2b](#dflow_2b)) | `bf16` |
 | `--denoiser-weights FILE` | an image pipeline only: read the denoiser from this GGUF file instead of `transformer/`; it runs in f32 ([An image pipeline](#an-image-pipeline)) | the pipeline's `transformer/` |
 | `--draft-model DIR\|ALIAS\|REPO` | speculate with this draft model on a lane that can check a draft (`speculation=yes` in [doctor.md](doctor.md)); a draft that fails its checks falls back to n-gram lookup, with a stderr line ([run.md](run.md#speculative-decoding)) | none |
+| `--vision` | open a Qwen3.5 checkpoint's vision tower, so chat requests may carry image parts; `--backend cpu` only ([Qwen3.5 with `--vision`](#qwen35-with---vision)) | off |
 | `--admin` | open the variant-swap admin endpoint, on loopback only; needs `--admin-port` | off |
 | `--admin-port N` | the admin endpoint's port, different from `--port` | none |
 | `--shadow-ring N` | with `--admin`: recent requests kept to check a candidate variant against | `8` |
@@ -130,6 +131,39 @@ says the default `--max-batch` is lowered from 8 to 1. On the `hip` lane `infern
   is passed, a startup line says speculation is off and why; `--speculate draft` and `--speculate ngram` are refused.
 - Its request body limit is 32 MiB, on every route, and at most 2 requests decode images at once
   ([api.md](api.md)).
+
+### Qwen3.5 with `--vision`
+
+A Qwen3.5 checkpoint that carries a vision tower (`Qwen3_5ForConditionalGeneration` with a `vision_config`, such
+as `Qwen/Qwen3.5-0.8B` and `Qwen/Qwen3.5-2B`) is served as a text model unless `--vision` is passed:
+`caldrix serve <model> --backend cpu --vision` opens the tower, and chat requests may then carry image parts
+([api.md](api.md)). At startup stderr carries the line `vision: qwen3.5 tower 12×768, 2×2 patches a token, tower f32`
+(the 0.8B's).
+
+- It runs on the `cpu` lane only, in f32 (the default with `--vision`), one request at a time. Refused by name
+  at startup, each naming `--vision` and the vision tower: another `--backend`, `--dtype` other than `f32`, a
+  GGUF file or quantized weights, an adapter, `--weight-budget`, `--speculate draft` and `--speculate ngram`,
+  and a checkpoint with no tower.
+- It decodes without speculation; if `--speculate auto` is passed, a startup line says speculation is off.
+- A request without an image part is the text model's request: tools, prefix reuse and
+  `chat_template_kwargs.enable_thinking` work as without `--vision`. A request with an image part takes no
+  `tools` (a `400`, "tools are not supported on a request with an image yet") and reuses no held prefix.
+- Each image becomes one prompt token per 2×2 block of its 16-pixel patches after the checkpoint's own resize,
+  which scales a small image up to at least 65,536 pixels: a 224×224 image takes 64 tokens, a 640×160 one 100,
+  and a larger image more: a 1920×1080 photo takes about 2,000, which does not fit a context of 2048 beside
+  its prompt, so pass a larger `--max-context` or send a smaller image. A request whose prompt and image tokens
+  pass `--max-context` is refused before any image is decoded. `detail` is accepted and changes nothing: the
+  server does not shrink an image. A video part is a `400`.
+- A large image is slow. The tower's work grows with the square of the image's patches: at the desk one
+  image of 1,900 tokens took minutes in the tower where a 64-token one took seconds, and a request cannot be
+  stopped while the tower runs on an image.
+- Without `--vision` an image part is a `400`, "this model takes text only".
+
+At the desk on the CPU lane (x86-64-v3), `inferno serve --vision` on the published 0.8B and 2B answered a
+request with one image, one with two and one with none with the PyTorch reference's 16 greedy tokens, in-process
+(no HTTP socket). The reference is transformers with its PIL-backed image processor, which the server's
+preprocessing equals pixel for pixel; under transformers' default image processor the reference gave the same
+tokens on these requests. No other lane, and not the browser.
 
 ## An image pipeline
 

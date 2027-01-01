@@ -210,6 +210,27 @@ image: 512×512 ×13 tiles, 832 rows
 - An image on a model that takes text only is refused (`… takes text only; -i and /image need a vision
   model`), as is `-i` with `--raw` (an image needs the chat template).
 
+### Qwen3.5 checkpoints with a vision tower
+
+A Qwen3.5 checkpoint that carries a vision tower (`Qwen/Qwen3.5-0.8B`, `Qwen/Qwen3.5-2B`) opens it when the run
+starts with `-i`, on the `cpu` lane only and in f32 (pass `--backend cpu` where another lane would be chosen):
+
+```sh
+caldrix run Qwen/Qwen3.5-0.8B --backend cpu -i photo.png -p "What is in this image?"
+```
+
+stderr carries `vision: qwen3.5 tower 12×768, 2×2 patches a token, tower f32` and one line per image,
+`image: 16×16 patches, 64 rows` (the patch grid after the checkpoint's own resize, and the prompt rows it takes).
+Started without `-i` the same checkpoint runs as a text model, on any lane that runs Qwen3.5, and `/image` in
+that chat says the model was opened without its vision tower and to start again with `-i`. With the tower open
+the run uses no speculation, and tools are refused as for any model that takes images.
+
+At the desk on the CPU lane (x86-64-v3), `caldrix run -i` on the published 0.8B and 2B, each from its directory,
+gave the PyTorch reference's prompt ids and 16 greedy tokens with one image and with two (the reference is
+transformers with its PIL-backed image processor; its default one gave the same tokens on these prompts). No
+other lane. A large image is slow and takes many prompt rows ([serve.md](serve.md#qwen35-with---vision)): a
+1920×1080 photo needs a `--ctx` above the default.
+
 ## Generating an image
 
 An image pipeline — a directory holding `model_index.json` (a diffusers FLUX.2 klein 4B pipeline), the

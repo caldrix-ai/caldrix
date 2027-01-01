@@ -3,8 +3,8 @@
 `caldrix run` and `caldrix serve` take a model as a directory, an alias or a Hugging Face repo id; an alias
 or a repo id is downloaded into the standard Hugging Face cache and read from there after. The import
 accepts dense Llama, Mistral, Qwen2 and Qwen3 checkpoints, the Qwen3 mixture-of-experts architecture
-(`Qwen3MoeForCausalLM`) and Qwen3.5 (`Qwen3_5ForCausalLM`, and `Qwen3_5ForConditionalGeneration` as text
-only) in safetensors, bf16, f32 or f16, and SmolVLM's vision-language architecture
+(`Qwen3MoeForCausalLM`) and Qwen3.5 (`Qwen3_5ForCausalLM`, and `Qwen3_5ForConditionalGeneration`: as text unless its vision tower is opened, on the
+`cpu` lane, by `caldrix run -i` or `caldrix serve --vision`, [serve.md](serve.md#qwen35-with---vision)) in safetensors, bf16, f32 or f16, and SmolVLM's vision-language architecture
 (`Idefics3ForConditionalGeneration`), which runs on the `cpu`, `hip` (not on an RX 7900 XTX) and `metal` lanes and in the browser on both tiers from caldrix.js 0.16.0 ([Aliases](#aliases)); f16 weights are computed in bf16 by default, or exactly with
 `--dtype f32`; quantized safetensors checkpoints are admitted in the formats
 [Quantized safetensors checkpoints](#quantized-safetensors-checkpoints) names. Qwen3.5 runs on the `cpu`,
