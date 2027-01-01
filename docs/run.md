@@ -51,8 +51,8 @@ The model comes first; flags follow it.
    `.cact`) ([models.md](models.md#a-needle-3-file)).
 9. **A Whistle file**, on the `cpu` lane and, in `caldrix run`, with `--audio` alone: by its Hub reference, `Cactus-Compute/whistle` (a repo
    id, as in 4) or `owner/name[@revision]:<file>.cact`, or by its path, one `whistle.cact` file on this machine (a name
-   ending `.cact`) ([Turning a clip into text](#turning-a-clip-into-text)). `caldrix serve` takes the path alone
-   ([serve.md](serve.md#transcription)).
+   ending `.cact`) ([Turning a clip into text](#turning-a-clip-into-text)). `caldrix serve` takes the
+   same references and paths ([serve.md](serve.md#transcription)).
 
 An alias, a repo id or a repo's GGUF file is downloaded into the Hugging Face cache the first time and read from there after.
 A Cactus archive is checked before its download, verified against the repo's listing and unpacked into the caldrix
@@ -512,9 +512,9 @@ caldrix run ./whistle.cact --audio clip.wav --json
   `--raw`, the sampling flags (`--temperature 0` too), speculation and `--weight-budget` are refused by name, and
   every other model refuses `--audio`.
 
-`caldrix serve ./whistle.cact` answers the same clips over HTTP ([serve.md](serve.md#transcription)).
+`caldrix serve`, by the same reference or path, answers the same clips over HTTP ([serve.md](serve.md#transcription)).
 
-Not there yet: `caldrix serve` by a Hub reference, any GPU lane, the browser, clips over 30 seconds, streaming,
+Not there yet: any GPU lane, the browser, clips over 30 seconds, streaming,
 word timestamps, and a list of words to listen for. What has run, and how the text can differ from the publisher's own runtime, is in
 [models.md](models.md#a-whistle-file).
 

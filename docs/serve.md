@@ -307,18 +307,19 @@ the audio.
 
 `caldrix serve` on a Whistle file, Cactus Compute's speech-to-text model ([models.md](models.md#a-whistle-file)), serves
 `POST /v1/audio/transcriptions` instead of the text endpoints: one clip a request, turned into text, on the `cpu` lane at
-f32 only. It takes a file on this machine:
+f32 only. The file is named by its Hub reference, in any of [its forms](models.md#a-whistle-file), or by its path on this
+machine:
 
 ```sh
+caldrix serve Cactus-Compute/whistle
 caldrix serve ./whistle.cact
 ```
 
-A Hub reference (`caldrix serve Cactus-Compute/whistle`) is not served yet and is refused by name; `caldrix run --audio`
-takes one ([run.md](run.md#turning-a-clip-into-text)).
+A clip sent to the first of these:
 
 ```sh
 curl http://127.0.0.1:8425/v1/audio/transcriptions \
-  -F model=whistle.cact \
+  -F model=Cactus-Compute/whistle \
   -F file=@clip.wav
 ```
 
@@ -326,9 +327,25 @@ curl http://127.0.0.1:8425/v1/audio/transcriptions \
 {"text":"<the transcript>"}
 ```
 
+- **By a reference, the file is fetched when it is not on this machine**, and kept in the caldrix cache. The flags, the
+  context, the memory and the free disk space are checked first, and the download is held to the size and SHA-256 of the
+  repository's listing before it is used. While the file is not kept, a start reads its beginning from the Hub to learn
+  what it holds. The published model index has no row for this model yet; with one, a lane or a flag (but `--ctx`) that the
+  server does not take would be refused for the bare name before the Hub is asked for anything, as it is once
+  the bare name has fetched the file.
+- **A bare name needs the model index and the repository's `config.json`.** Online, if there is no index to read (it cannot be
+  downloaded and no earlier copy is on this machine), or if the repository has no `config.json`, the start is refused and the
+  message gives the form that names the file (`Cactus-Compute/whistle:whistle.cact`), which needs neither.
+- **The repository is looked up once, when the server starts.** A running server does not follow it; start the server again
+  to take a newer file.
+- **Offline** (`CALDRIX_OFFLINE` or `HF_HUB_OFFLINE` set) the kept file is hashed and served with no request. A bare name
+  starts offline only when the file was fetched by the bare name before.
 - **The clip** is a mono 16 kHz WAV file, 16-bit PCM or 32-bit float, of 400 samples to 30 seconds, as for
   `caldrix run --audio`. Any other file is a `400` that says what was found; nothing is resampled or mixed.
-- **`model` must equal the served name**, the one `GET /v1/models` lists: the file's name, or what `--served-name` gives.
+- **`model` must equal the served name**, the one `GET /v1/models` lists. For a bare reference that is the repo id, without
+  its revision (`Cactus-Compute/whistle`); for a reference that names the file, the reference itself
+  (`Cactus-Compute/whistle:whistle.cact`); for a path, the file's name (`whistle.cact`). `--served-name` gives another, of at
+  most 256 bytes.
 - **The answer** is JSON with the text alone, the text as plain text (`response_format=text`), or JSON with the language and
   the clip's length too (`response_format=verbose_json`). The fields, the limits, the errors and the differences from
   OpenAI's endpoint are in [api.md](api.md#post-v1audiotranscriptions).
@@ -338,18 +355,23 @@ curl http://127.0.0.1:8425/v1/audio/transcriptions \
 - **A clip of a new length compiles before it runs**; the next clip of the same length does not.
 - **Flags.** `--host`, `--port`, `--queue-depth`, `--served-name`, `--threads`, `--cpu-isa` and `--dtype f32` are taken. The
   context is the model's own (320 positions for the published file), and `--ctx` with any other value is refused. So are,
-  by name and before a weight is read, every other lane, `--dtype bf16`, a draft model, the sampling flags,
-  `--weight-budget`, `--max-batch 8`, `--telemetry-log` and `--admin`.
+  by name, before a weight is read and before a reference's file is downloaded, every other lane, `--dtype bf16`, a draft
+  model, the sampling flags, `--weight-budget`, `--max-batch 8`, `--telemetry-log` and `--admin`.
 - `/v1/models`, `/healthz` and `/health` answer as on the other servers. A `POST` to `/v1/chat/completions`, `/v1/completions`,
   `/v1/images/generations`, `/v1/audio/speech` or `/v1/audio/translations` answers `400` naming
   `POST /v1/audio/transcriptions`. There is no `/metrics`.
 - The log has each clip's size and samples, the token count, how it ended and the time, never the text, the language or
   the file's name.
+- **Ctrl-C or SIGTERM** stops the server once the requests it has accepted are answered: it waits for the clip being
+  transcribed, the clips queued behind it and the uploads under way, which can take minutes when clients are slow.
 - There is no authentication and no TLS ([Binding and proxies](#binding-and-proxies)).
 
-What has run, at the desk on one `x86-64-v3` machine: one server on the published `whistle.cact`, sent 23 requests one after
-another. They were ten clips, each as 32-bit float and as 16-bit PCM with `verbose_json`, then the longest, the shortest and
-the longest again in the default form. Every answer had our reference's text, and with `verbose_json` its language.
+What has run, at the desk on one `x86-64-v3` machine, one request at a time. One server on the published `whistle.cact`, by its
+path, was sent 23 requests: ten clips, each as 32-bit float and as 16-bit PCM with `verbose_json`, then the longest, the
+shortest and the longest again in the default form. By its Hub reference at one pinned commit, one server that fetched the
+file and a second one, offline, that used the kept file were sent 9 requests each: three short English clips in the same
+forms. Every answer had our reference's text, and with `verbose_json` its language. The reference without a commit and the one
+that names the file have started a server in tests alone, against a stand-in for the Hub.
 `response_format=text` and the refusals have run in tests on a tiny generated model, the `429` and the uploads ended for their time in
 tests with a stand-in for the engine, and none of these on the published file. No accuracy or speed is claimed.
 

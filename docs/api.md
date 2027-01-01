@@ -389,14 +389,14 @@ says what has run); no image quality or speed is claimed.
 
 ## `POST /v1/audio/transcriptions`
 
-A server started on a Whistle file on this machine (`caldrix serve ./whistle.cact`;
-[serve.md](serve.md#transcription)) serves this endpoint, `GET /v1/models` and `/healthz`. A `POST` to `/v1/chat/completions`,
+A server started on a Whistle file, by its Hub reference (`caldrix serve Cactus-Compute/whistle`) or its path
+(`caldrix serve ./whistle.cact`; [serve.md](serve.md#transcription)), serves this endpoint, `GET /v1/models` and `/healthz`. A `POST` to `/v1/chat/completions`,
 `/v1/completions`, `/v1/images/generations`, `/v1/audio/speech` or `/v1/audio/translations` answers `400` naming this
 endpoint, which turns one clip into text on the CPU lane. The request is OpenAI's multipart form:
 
 ```sh
 curl http://127.0.0.1:8425/v1/audio/transcriptions \
-  -F model=whistle.cact \
+  -F model=Cactus-Compute/whistle \
   -F response_format=verbose_json \
   -F file=@clip.wav
 ```
@@ -408,7 +408,7 @@ curl http://127.0.0.1:8425/v1/audio/transcriptions \
 | Field | Accepted |
 | --- | --- |
 | `file` | required: a mono 16 kHz WAV file, 16-bit PCM or 32-bit float, of 400 samples to 30 seconds, at most 2,968,576 bytes; its file name and content type are not read |
-| `model` | required: the name the server answers to (the file's name, or `--served-name`) |
+| `model` | required: the name the server answers to: the repo id for a bare Hub reference, the reference itself for one that names the file, the file's name for a path, or `--served-name` |
 | `response_format` | `json` (the default), `text` or `verbose_json` |
 | `temperature` | `0`: the model is greedy |
 

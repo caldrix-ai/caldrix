@@ -81,7 +81,7 @@ on the same machine: the published set gave the reference's 16 greedy tokens, to
 Needle 3 (`NeedleForToolCalling`), Cactus Compute's tool-calling model, runs on the `cpu` lane alone from its one
 `.cact` file, named by its Hub reference or its path ([A Needle 3 file](#a-needle-3-file)).
 Whistle, Cactus Compute's speech-to-text model, turns a WAV clip into text on the `cpu` lane alone, from its
-one `.cact` file: through `caldrix run --audio`, by its Hub reference or its path, and through `caldrix serve`, by its path
+one `.cact` file, named by its Hub reference or its path: through `caldrix run --audio` and through `caldrix serve`
 ([A Whistle file](#a-whistle-file)).
 FLUX.2 klein 4B, an image pipeline, makes images
 from a prompt on the `cpu` and `metal` lanes ([Image pipelines](#image-pipelines)), and dflow_2b, an image model,
@@ -615,6 +615,7 @@ fetches by its Hub reference, or reads by its path (a name ending `.cact`). The 
 ```sh
 caldrix run Cactus-Compute/whistle --audio clip.wav
 caldrix run ./whistle.cact --audio clip.wav
+caldrix serve Cactus-Compute/whistle
 ```
 
 The reference takes three forms:
@@ -625,12 +626,12 @@ The reference takes three forms:
 
 One file is downloaded, `whistle.cact`; the repository's other files are not. Before that, `caldrix` reads the start of
 the file, its header and directory (30,272 bytes of the published one), which say what model it holds, and refuses what
-it cannot run: a file that is not Whistle's, a lane, a flag, a context, a clip it does not read, or too little memory or
-disk. The downloaded file is held to the size and SHA-256 of the repository's listing before it is used, and kept in the
-`cact` directory of the caldrix cache, where a Needle 3 file is kept too ([A Needle 3 file](#a-needle-3-file)). A later run
-looks the revision up on the Hub and downloads the file again only when it has changed.
+it cannot run: a lane, a flag, a context, too little memory or disk and, for `caldrix run --audio`, a file that is not
+Whistle's or a clip it does not read. The downloaded file is held to the size and SHA-256 of the repository's listing
+before it is used, and kept in the `cact` directory of the caldrix cache, where a Needle 3 file is kept too ([A Needle 3 file](#a-needle-3-file)). A later run, or
+a later start of a server, looks the revision up on the Hub and downloads the file again only when it has changed.
 
-With `CALDRIX_OFFLINE` or `HF_HUB_OFFLINE` set, no request is made and the kept file runs, under the revision it was
+With `CALDRIX_OFFLINE` or `HF_HUB_OFFLINE` set, no request is made and the kept file runs or is served, under the revision it was
 fetched by. A bare name runs offline only when it was fetched by the bare name before; a file fetched by its file name
 alone runs offline by that name.
 
@@ -644,8 +645,8 @@ without such a description, it cannot say any of this. The reference needs no de
 The clip is a mono 16 kHz WAV file of 16-bit PCM or 32-bit float samples, at most 30 seconds;
 [run.md](run.md#turning-a-clip-into-text) has the rest of the clip's rules, the flags and the output.
 
-`caldrix serve ./whistle.cact` answers `POST /v1/audio/transcriptions` for a file on this machine
-([serve.md](serve.md#transcription)); it does not take the Hub reference yet.
+`caldrix serve`, by the same references or a path, answers `POST /v1/audio/transcriptions`
+([serve.md](serve.md#transcription)).
 
 It runs on the `cpu` lane alone (`auto` takes it there, and `--backend cpu` names it), resident, at the f32 plan, one
 clip a run or a request, greedy. What ran, at the desk on one `x86-64-v3` machine: ten clips. Four are English, a recording of 6.5
@@ -653,19 +654,21 @@ seconds, two cuts of it and a recording of 29.1 seconds; the other six are one r
 Italian, Dutch and Polish, of 7.5 to 14.5 seconds. On each, the engine gave our reference's tokens, language and text,
 and so did `caldrix run` by the file's path, from the clip as 32-bit float and as 16-bit PCM. By the Hub reference
 `caldrix run --json` gave the same for the first English recording and its two cuts, as 32-bit float, in all three forms,
-the pinned revision also offline from the kept file, with one download. `caldrix serve`, by the file's path, gave the same
-language and text for all ten clips in both encodings.
+the pinned revision also offline from the kept file, with one download. `caldrix serve` gave the same
+language and text by the file's path for all ten clips in both encodings, and by the Hub reference at the pinned revision for
+the first English recording and its two cuts in both encodings, once fetching the file and once offline from the kept one.
 
 That says the engine computes what our reference does. It does not say how accurate the model is: one recording a
 language measures nothing of that, the texts differ from what was said in places, and no accuracy or speed is claimed.
 Our reference was compared with the publisher's own code once, on the first English recording and its two cuts; for the
 other languages nothing outside this project has checked it. **Not run**: any other recording, the other seven clips by
-the Hub reference, and a clip that fills the model's 320 positions before its text ends.
+the Hub reference, `caldrix serve` by the other two forms of the reference on the real Hub, and a clip that fills the
+model's 320 positions before its text ends.
 
 The quantized weights stay as stored (2- and 4-bit codebook rows), but for two small matrices of the layers that first
 read the sound, which are expanded at load.
 
-Refused, by name: a run without `--audio`; `caldrix serve` by a Hub reference; `caldrix pool`; every other lane, the browser's two
+Refused, by name: a run without `--audio`; `caldrix pool`; every other lane, the browser's two
 tiers included; `tunix` and `rankix`; `--dtype bf16`; `--weight-budget`; any sampling setting; a context past the model's 320
 positions; and a `.cact` file made by the publisher's own build command, whose weights are stored at other
 widths than the published file's.
