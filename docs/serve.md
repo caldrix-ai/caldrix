@@ -95,6 +95,7 @@ download starts.
 | `--denoiser-weights FILE` | an image pipeline only: read the denoiser from this GGUF file instead of `transformer/`; it runs in f32 ([An image pipeline](#an-image-pipeline)) | the pipeline's `transformer/` |
 | `--draft-model DIR\|ALIAS\|REPO` | speculate with this draft model on a lane that can check a draft (`speculation=yes` in [doctor.md](doctor.md)); a draft that fails its checks falls back to n-gram lookup, with a stderr line ([run.md](run.md#speculative-decoding)) | none |
 | `--vision` | open a Qwen3.5 checkpoint's vision tower, so chat requests may carry image parts; `--backend cpu` only ([Qwen3.5 with `--vision`](#qwen35-with---vision)) | off |
+| `--vision-max-patches N` | with `--vision`: the most 16-pixel patches one image may be after the checkpoint's own resize; a larger image is a `400`; refused by name on a server that opens no tower with `--vision` ([Qwen3.5 with `--vision`](#qwen35-with---vision)) | `1024` |
 | `--admin` | open the variant-swap admin endpoint, on loopback only; needs `--admin-port` | off |
 | `--admin-port N` | the admin endpoint's port, different from `--port` | none |
 | `--shadow-ring N` | with `--admin`: recent requests kept to check a candidate variant against | `8` |
@@ -137,7 +138,7 @@ says the default `--max-batch` is lowered from 8 to 1. On the `hip` lane `infern
 A Qwen3.5 checkpoint that carries a vision tower (`Qwen3_5ForConditionalGeneration` with a `vision_config`, such
 as `Qwen/Qwen3.5-0.8B` and `Qwen/Qwen3.5-2B`) is served as a text model unless `--vision` is passed:
 `caldrix serve <model> --backend cpu --vision` opens the tower, and chat requests may then carry image parts
-([api.md](api.md)). At startup stderr carries the line `vision: qwen3.5 tower 12×768, 2×2 patches a token, tower f32`
+([api.md](api.md)). At startup stderr carries the line `vision: qwen3.5 tower 12×768, 2×2 patches a token, tower f32, at most 1024 patches an image`
 (the 0.8B's).
 
 - It runs on the `cpu` lane only, in f32 (the default with `--vision`), one request at a time. Refused by name
@@ -150,13 +151,18 @@ as `Qwen/Qwen3.5-0.8B` and `Qwen/Qwen3.5-2B`) is served as a text model unless `
   `tools` (a `400`, "tools are not supported on a request with an image yet") and reuses no held prefix.
 - Each image becomes one prompt token per 2×2 block of its 16-pixel patches after the checkpoint's own resize,
   which scales a small image up to at least 65,536 pixels: a 224×224 image takes 64 tokens, a 640×160 one 100,
-  and a larger image more: a 1920×1080 photo takes about 2,000, which does not fit a context of 2048 beside
-  its prompt, so pass a larger `--max-context` or send a smaller image. A request whose prompt and image tokens
-  pass `--max-context` is refused before any image is decoded. `detail` is accepted and changes nothing: the
-  server does not shrink an image. A video part is a `400`.
-- A large image is slow. The tower's work grows with the square of the image's patches: at the desk one
-  image of 1,900 tokens took minutes in the tower where a 64-token one took seconds, and a request cannot be
-  stopped while the tower runs on an image.
+  and a larger image more. A request whose prompt and image tokens pass `--max-context` is refused before any
+  image is decoded. `detail` is accepted and changes nothing: the server does not shrink an image. A video part
+  is a `400`.
+- An image of more than 1,024 patches after that resize (a 512×512 image is 1,024 patches, 256 tokens) is a
+  `400` on its part naming its patch grid and the limit, for example "the image is 68 x 120 patches (8160) once
+  resized, above this server's limit of 1024 patches an image; send it smaller". It is decided from the image's
+  header, before anything is decoded. `--vision-max-patches N` sets another limit: a 1920×1080 photo (8,160
+  patches, 2,040 tokens) needs `--vision-max-patches 8160` and a `--max-context` with room for it. The server
+  refuses and never shrinks, so every image it takes gets the reference's tokens.
+- The limit is there because a large image is slow, and a request cannot be stopped while the tower runs on an
+  image. The tower's time grows faster than the patch count: on the 0.8B at the desk it took about 10 s at
+  1,024 patches, about 1 minute at 4,096 and almost 4 minutes at 7,600 (probe readings, one run each).
 - Without `--vision` an image part is a `400`, "this model takes text only".
 
 At the desk on the CPU lane (x86-64-v3), `inferno serve --vision` on the published 0.8B and 2B answered a

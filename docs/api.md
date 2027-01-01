@@ -48,7 +48,9 @@ This model reasons before it answers, and 16 tokens ran out inside its reasoning
 - `detail` is absent, `auto` or `high` (the image is split into tiles) or `low` (one tile). Any other value
   is a `400`.
 - Image limits, each a `400` naming its number: 8 images a request (`param` `messages`); 4096 pixels on a
-  decoded side, read from the header before the image is decoded; 8 MiB for an encoded image.
+  decoded side, read from the header before the image is decoded; 8 MiB for an encoded image; and, on a
+  Qwen3.5 server started with `--vision`, 1,024 patches an image after its resize unless the server was started
+  with another `--vision-max-patches` (`param` the part's `image_url.url`; [serve.md](serve.md#qwen35-with---vision)).
   `prompt_tokens` counts every image token.
 - A server whose model has a vision tower accepts a 32 MiB request body, on every route it serves, not only
   chat completions. Every other server keeps the 4 MiB limit and its `413`. A prompt too long for the
