@@ -352,7 +352,8 @@ curl http://127.0.0.1:8425/v1/audio/transcriptions \
 - **One clip is transcribed at a time.** At most `--queue-depth` more wait for the engine, and two uploads are read at once
   while others wait; past that a request gets `429`. An upload from which no byte arrives for 30 seconds, or that has not
   ended 300 seconds after the server began to read it, gets `408` and its connection is closed.
-- **A clip of a new length compiles before it runs**; the next clip of the same length does not.
+- **The model's kernels are compiled at startup.** A clip of a new length prepares its plan before it runs, which takes longer
+  for a longer clip; the next clip of the same length prepares nothing.
 - **Flags.** `--host`, `--port`, `--queue-depth`, `--served-name`, `--threads`, `--cpu-isa` and `--dtype f32` are taken. The
   context is the model's own (320 positions for the published file), and `--ctx` with any other value is refused. So are,
   by name, before a weight is read and before a reference's file is downloaded, every other lane, `--dtype bf16`, a draft
