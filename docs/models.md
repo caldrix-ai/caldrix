@@ -196,8 +196,9 @@ No other file of either repo is fetched, and no code in them is run. It is not a
 `caldrix serve` serves it ([serve.md](serve.md#dflow_2b)), on the `cpu` lane alone: every other lane refuses it by
 name, as do `caldrix pool`, tunix and rankix. In a browser, `Caldrix.loadImage` runs it on the wasm tier, with its 8-bit
 denoiser weights, from caldrix.js 0.43.0 on ([caldrix-js.md](caldrix-js.md#making-an-image)). A load can ask for the
-browser's WebGPU tier by name (`backend: "webgpu"`) from caldrix.js 0.45.0 on; that tier has run on
-tiny test files alone, on a software adapter, and never with the real model or on a GPU.
+browser's WebGPU tier by name (`backend: "webgpu"`) from caldrix.js 0.45.0 on; that tier has run
+the real model once, in Chromium on one Apple M1 Max: it made a 256×256 and a 512×512 image, and its default 832×1216 failed
+there with no answer from the device for 120 s, the cause not established.
 
 Its three parts carry three licences, as its repos state them. `caldrix` prints them when it first downloads the
 model, and `caldrix models info dflow-2b` names them with their links:
@@ -225,7 +226,7 @@ steps have run once at the desk through `caldrix run`, beside the reference's mo
 two images differ in 520 of 786,432 bytes, each by one level), and `caldrix serve dflow-2b` answered two 256×256
 four-step requests; no other size or step count has run on the real weights on the `cpu` lane. In the browser, in one
 headless Chromium at the desk, the real weights have made 256×256 images at one and four steps and one 512×512 image at
-four steps on the wasm tier ([what has run, and where](caldrix-js.md#what-has-run-and-where)). Nothing about image quality or speed is
+four steps on the wasm tier; in Chromium on one Apple M1 Max the WebGPU tier made one 256×256 image at four steps and one 512×512 at the default 50 ([what has run, and where](caldrix-js.md#what-has-run-and-where)). Nothing about image quality or speed is
 claimed.
 
 ## Ollama tags
